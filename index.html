@@ -887,6 +887,24 @@
         async function fetchCustomers() { customersCache = (await txAll('customers')).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar')); }
         async function fetchCatalog() { catalogCache = (await txAll('catalog')).sort((a, b) => (a.desc || '').localeCompare(b.desc || '', 'ar')); }
         const putOrder = o => txPut('orders', o);
+        // Field dates: compare with the saved copy and date every changed field.
+        const getStoredOrder = id => new Promise((ok, no) => {
+            const r = db.transaction('orders').objectStore('orders').get(id);
+            r.onsuccess = () => ok(r.result || {}); r.onerror = () => no(r.error);
+        });
+        function stampFields(obj, old, now, skip = [], prefix = '', dates = null) {
+            dates = dates || (obj.fieldUpdatedAt = { ...old.fieldUpdatedAt, ...obj.fieldUpdatedAt });
+            for (const [k, v] of Object.entries(obj)) {
+                if (['fieldUpdatedAt', 'updatedAt', 'createdAt', 'id', 'orderId', ...skip].includes(k)) continue;
+                if (v && typeof v === 'object' && !Array.isArray(v)) stampFields(v, old[k] || {}, now, [], prefix + k + '.', dates);
+                else if (JSON.stringify(v) !== JSON.stringify(old[k])) dates[prefix + k] = now;
+            }
+        }
+        async function stampOrder(o) {
+            const old = await getStoredOrder(o.orderId), now = Date.now();
+            stampFields(o, old, now, ['items', 'notes', 'printFiles']);
+            for (const it of o.items || []) stampFields(it, (old.items || []).find(x => x.id === it.id) || {}, now);
+        }
 
         function switchMainTab(tab) {
             if (tab === 'editor' && !currentOrder) { createNewOrder(); return; }
@@ -1341,6 +1359,7 @@
         async function saveCurrentOrder(notify = false) {
             if (!currentOrder) return;
             currentOrder.updatedAt = Date.now();
+            await stampOrder(currentOrder);
             await putOrder(currentOrder);
             await fetchAllOrders();
             renderFilterChips(); renderOrdersList();
@@ -1721,7 +1740,7 @@
             if (type === 'customer') {
                 const oldRec = customersCache.find(c => c.name === oldKey);
                 if (oldRec) { if (!customersCache.find(c => c.name === newKey)) await txPut('customers', { ...oldRec, name: newKey, updatedAt: now }); await txDel('customers', oldKey); }
-                for (const o of ordersCache) { if (o.customer === oldKey) { o.customer = newKey; o.updatedAt = now; await putOrder(o); updatedOrdersCount++; } }
+                for (const o of ordersCache) { if (o.customer === oldKey) { o.customer = newKey; o.updatedAt = now; await stampOrder(o); await putOrder(o); updatedOrdersCount++; } }
                 if (currentOrder && currentOrder.customer === oldKey) { currentOrder.customer = newKey; if (el('ord-customer')) el('ord-customer').value = newKey; }
                 await Promise.all([fetchCustomers(), fetchAllOrders()]);
                 el('customer-dialog-modal').classList.add('hidden'); el('rename-key-modal').classList.add('hidden');
@@ -1733,7 +1752,7 @@
                 for (const o of ordersCache) {
                     let changed = false;
                     (o.items || []).forEach(it => { if (it.desc === oldKey) { it.desc = newKey; it.updatedAt = now; changed = true; } });
-                    if (changed) { o.updatedAt = now; await putOrder(o); updatedOrdersCount++; }
+                    if (changed) { o.updatedAt = now; await stampOrder(o); await putOrder(o); updatedOrdersCount++; }
                 }
                 if (currentOrder) { currentOrder.items.forEach(it => { if (it.desc === oldKey) { it.desc = newKey; it.updatedAt = now; } }); renderOrderItems(); }
                 await Promise.all([fetchCatalog(), fetchAllOrders()]);
