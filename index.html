@@ -76,6 +76,11 @@
 
         <!-- VIEW 1: Orders List -->
         <section id="orders-tab-view" class="space-y-4">
+            <div class="flex gap-2">
+                <button type="button" onclick="shareSync()" class="bg-[#00a0dc] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl">مزامنة</button>
+                <label class="bg-white border border-slate-300 text-xs font-extrabold px-4 py-2.5 rounded-xl">استيراد ملف مزامنة<input type="file" accept=".txt,text/plain" class="hidden" onchange="importSyncFile(this)"></label>
+                <button type="button" onclick="openRecordsPanel()" class="bg-white border border-slate-300 text-xs font-extrabold px-4 py-2.5 rounded-xl">إدارة السجلات</button>
+            </div>
             <div id="orders-stats-strip" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
 
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
@@ -157,6 +162,15 @@
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ التسليم المتوقع</label>
                         <input id="ord-due-date" type="date" onchange="onOrderFieldChange('dueDate', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
                     </div>
+                    <label class="flex items-center gap-2 text-xs font-bold"><input data-extra="approved" type="checkbox" onchange="onOrderFieldChange('approved', this.checked)"> تم تعميد العميل</label>
+                    <label class="flex items-center gap-2 text-xs font-bold"><input data-extra="paused" type="checkbox" onchange="onOrderFieldChange('paused', this.checked)"> إيقاف مؤقت</label>
+                    <label class="flex items-center gap-2 text-xs font-bold"><input data-extra="missingFile" type="checkbox" onchange="onOrderFieldChange('missingFile', this.checked)"> ملف ناقص</label>
+                    <label class="flex items-center gap-2 text-xs font-bold"><input data-extra="received" type="checkbox" onchange="onOrderFieldChange('received', this.checked)"> تم استلام المهمة</label>
+                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">رقم طلب شراء العميل</label><input data-extra="customerPO" type="text" onchange="onOrderFieldChange('customerPO', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></div>
+                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">طريقة التسليم</label><select data-extra="deliveryMethod" onchange="onOrderFieldChange('deliveryMethod', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"><option value="">—</option><option value="استلام من المطبعة">استلام من المطبعة</option><option value="مندوب">مندوب</option><option value="شركة شحن">شركة شحن</option></select></div>
+                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">المستلم</label><input data-extra="recipient" type="text" onchange="onOrderFieldChange('recipient', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></div>
+                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">عدد الكراتين</label><input data-extra="cartons" type="number" onchange="onOrderFieldChange('cartons', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></div>
+                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">دفع الشحن</label><select data-extra="shippingPayer" onchange="onOrderFieldChange('shippingPayer', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"><option value="">—</option><option value="العميل">العميل</option><option value="المطبعة">المطبعة</option></select></div>
                 </div>
             </div>
 
@@ -175,6 +189,8 @@
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">رقم الجوال</label>
                         <input id="ord-customer-phone" type="tel" oninput="onOrderFieldChange('customerPhone', this.value)" placeholder="05xxxxxxxx" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                        <button type="button" onclick="pickContact('order')" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg mt-1">من جهات الاتصال</button>
+                        <button type="button" onclick="openCustomerChat()" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg mt-1">محادثة العميل</button>
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">الرقم الضريبي للعميل (اختياري)</label>
@@ -442,6 +458,7 @@
                     <input id="cust-dlg-name" type="text" placeholder="اسم العميل (المفتاح الرئيسي)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5 disabled:bg-slate-100 disabled:text-slate-500">
                 </div>
                 <input id="cust-dlg-phone" type="tel" placeholder="رقم الجوال" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                <button type="button" onclick="pickContact('dialog')" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg mt-1">من جهات الاتصال</button>
                 <input id="cust-dlg-tax" type="text" placeholder="الرقم الضريبي (اختياري)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
             </div>
             <div class="flex justify-end gap-2">
@@ -663,7 +680,7 @@
     <script>
         const APP_BASE_URL = window.location.href.split('#')[0];
         const DB_NAME = 'luluah_lp_db';
-        const DB_VERSION = 5;
+        const DB_VERSION = 6;
         const VAT_RATE = 0.15;
 
         const ORDER_STATUSES = {
@@ -845,10 +862,18 @@
             return new Promise((resolve, reject) => {
                 const req = indexedDB.open(DB_NAME, DB_VERSION);
                 req.onupgradeneeded = e => {
-                    const d = e.target.result;
-                    if (!d.objectStoreNames.contains('orders')) d.createObjectStore('orders', { keyPath: 'orderId' });
-                    if (!d.objectStoreNames.contains('customers')) d.createObjectStore('customers', { keyPath: 'name' });
-                    if (!d.objectStoreNames.contains('catalog')) d.createObjectStore('catalog', { keyPath: 'desc' });
+                    const d = e.target.result, tx = e.target.transaction;
+                    const rebuild = (name, prefix, fix) => {
+                        const create = rows => {
+                            const st = d.createObjectStore(name, { keyPath: 'id' });
+                            rows.forEach(r => st.put(fix(r, r.id || (prefix === 'OR' ? r.orderId : uid(prefix)))));
+                        };
+                        if (!d.objectStoreNames.contains(name)) return create([]);
+                        tx.objectStore(name).getAll().onsuccess = ev => { d.deleteObjectStore(name); create(ev.target.result); };
+                    };
+                    rebuild('customers', 'CU', (r, id) => ({ ...r, id }));
+                    rebuild('catalog', 'CA', (r, id) => ({ ...r, id }));
+                    rebuild('orders', 'OR', (r, id) => ({ ...r, id }));
                     if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
                 };
                 req.onsuccess = e => { db = e.target.result; resolve(db); };
@@ -867,7 +892,7 @@
                 const kp = objStore.keyPath;
                 const payload = (val && typeof val === 'object') ? { ...val } : val;
                 if (typeof kp === 'string' && payload && typeof payload === 'object' && (payload[kp] === undefined || payload[kp] === null || payload[kp] === '')) {
-                    payload[kp] = payload.name || payload.desc || payload.orderId || payload.key || uid(store.toUpperCase());
+                    payload[kp] = kp === 'id' ? (payload.orderId || uid(store.slice(0, 2).toUpperCase())) : (payload.key || uid(store.toUpperCase()));
                 }
                 objStore.put(payload);
                 tx.oncomplete = () => res(true);
@@ -884,12 +909,12 @@
         });
 
         async function fetchAllOrders() { ordersCache = (await txAll('orders')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); }
-        async function fetchCustomers() { customersCache = (await txAll('customers')).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar')); }
-        async function fetchCatalog() { catalogCache = (await txAll('catalog')).sort((a, b) => (a.desc || '').localeCompare(b.desc || '', 'ar')); }
+        async function fetchCustomers() { customersCache = (await txAll('customers')).filter(r => !r.canceled).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar')); }
+        async function fetchCatalog() { catalogCache = (await txAll('catalog')).filter(r => !r.canceled).sort((a, b) => (a.desc || '').localeCompare(b.desc || '', 'ar')); }
         const putOrder = o => txPut('orders', o);
         // Field dates: compare with the saved copy and date every changed field.
         const getStoredOrder = id => new Promise((ok, no) => {
-            const r = db.transaction('orders').objectStore('orders').get(id);
+            const r = db.transaction('orders').objectStore('orders').get(id || '');
             r.onsuccess = () => ok(r.result || {}); r.onerror = () => no(r.error);
         });
         function stampFields(obj, old, now, skip = [], prefix = '', dates = null) {
@@ -900,8 +925,102 @@
                 else if (JSON.stringify(v) !== JSON.stringify(old[k])) dates[prefix + k] = now;
             }
         }
+        const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const sameId = (r, id) => !!id && (r.id === id || (r.aliases || []).includes(id));
+        const clone = v => JSON.parse(JSON.stringify(v));
+
+        // Field-level merge: for each field the later date wins.
+        function mergeRec(local, inc) {
+            const out = clone(local), dates = { ...local.fieldUpdatedAt };
+            const skip = ['id', 'items', 'notes', 'printFiles', 'removedFiles', 'aliases', 'fieldUpdatedAt', 'updatedAt', 'createdAt'];
+            const walk = (target, source, prefix) => {
+                for (const [k, v] of Object.entries(source)) {
+                    if (k === '__proto__' || (!prefix && skip.includes(k))) continue;
+                    if (v && typeof v === 'object' && !Array.isArray(v)) { walk(target[k] = target[k] || {}, v, prefix + k + '.'); continue; }
+                    const path = prefix + k;
+                    const mine = local.fieldUpdatedAt?.[path] || local.createdAt || 0, theirs = inc.fieldUpdatedAt?.[path] || inc.createdAt || 0;
+                    if (target[k] === undefined || theirs > mine || (theirs === mine && JSON.stringify(v) > JSON.stringify(target[k]))) {
+                        target[k] = v; dates[path] = theirs;
+                    }
+                }
+            };
+            walk(out, inc, '');
+            const list = (name, combine) => {
+                if (!local[name] && !inc[name]) return;
+                const map = new Map((local[name] || []).map(x => [x.id, x]));
+                for (const x of inc[name] || []) map.set(x.id, map.has(x.id) ? combine(map.get(x.id), x) : x);
+                out[name] = [...map.values()];
+            };
+            list('items', mergeRec);
+            list('notes', a => a);
+            list('printFiles', a => a);
+            const removed = [...new Set([...(local.removedFiles || []), ...(inc.removedFiles || [])])];
+            if (removed.length) { out.removedFiles = removed; out.printFiles = (out.printFiles || []).filter(f => !removed.includes(f.id)); }
+            out.fieldUpdatedAt = dates;
+            out.updatedAt = Math.max(local.updatedAt || 0, inc.updatedAt || 0);
+            return out;
+        }
+        // A retired record stays in the database with its id and state.
+        async function retire(store, rec, changes) {
+            const now = Date.now(), dates = { ...rec.fieldUpdatedAt };
+            const next = { ...rec, canceled: true, ...changes };
+            for (const k of ['canceled', ...Object.keys(changes)]) dates[k] = now;
+            return txPut(store, { ...next, fieldUpdatedAt: dates, updatedAt: now });
+        }
+        // Every incoming record passes through here.
+        async function receive(store, inc) {
+            const key = { customers: 'name', catalog: 'desc' }[store];
+            const rows = await txAll(store), id = inc.id || (store === 'orders' ? inc.orderId : '');
+            if ((await txAll('settings')).some(x => x.key === 'del:' + id)) return false;
+            let old = rows.find(r => r.id === id);
+            if (old?.mergedInto && !inc.canceled) old = rows.find(r => r.id === old.mergedInto) || old;
+            if (!old && !inc.canceled) old = rows.find(r => sameId(r, id))
+                || (key && rows.find(r => !r.canceled && norm(r[key]) === norm(inc[key])));
+            if (!old) return txPut(store, { ...inc, id: id || undefined });
+            const merged = mergeRec(old, inc);
+            if (!id || old.id === id) {
+                const aliases = [...new Set([...(old.aliases || []), ...(inc.aliases || [])])];
+                if (aliases.length) merged.aliases = aliases;
+                return txPut(store, merged);
+            }
+            // Two ids for one record: keep the smaller, retire the other with a redirect.
+            const [keep, drop] = [old.id, id].sort();
+            merged.id = keep;
+            merged.aliases = [...new Set([...(old.aliases || []), ...(inc.aliases || []), drop])].filter(x => x !== keep);
+            await txPut(store, merged);
+            const loser = rows.find(r => r.id === drop) || { ...inc, id: drop };
+            return retire(store, loser, { mergedInto: keep });
+        }
+        async function removeRecord(store, id) {
+            const rec = (await txAll(store)).find(r => r.id === id);
+            if (store !== 'orders') return rec && retire(store, rec, {});
+            // Orders: permanent deletion, only on the user's explicit request.
+            await txPut('settings', { key: 'del:' + id });
+            await txDel(store, id);
+        }
+
+        // Link by id; fill it from the name only when exactly one record matches.
+        function linkId(rows, id, key, text) {
+            const linked = rows.find(r => sameId(r, id));
+            if (id && (!linked || linked[key] === text)) return id;
+            const same = rows.filter(r => norm(r[key]) === norm(text));
+            return text && same.length === 1 ? same[0].id : '';
+        }
+        async function linkOrder(o) {
+            const [customers, catalog] = [await txAll('customers'), await txAll('catalog')];
+            o.customerId = linkId(customers, o.customerId, 'name', o.customer);
+            for (const it of o.items || []) it.catalogId = linkId(catalog, it.catalogId, 'desc', it.desc);
+        }
+        // Save a customer or catalogue record with field dates.
+        async function saveRow(store, rec) {
+            const old = (await txAll(store)).find(r => r.id === rec.id) || {};
+            stampFields(rec, old, Date.now());
+            rec.updatedAt = Date.now();
+            return txPut(store, rec);
+        }
         async function stampOrder(o) {
-            const old = await getStoredOrder(o.orderId), now = Date.now();
+            await linkOrder(o);
+            const old = await getStoredOrder(o.id), now = Date.now();
             stampFields(o, old, now, ['items', 'notes', 'printFiles']);
             for (const it of o.items || []) stampFields(it, (old.items || []).find(x => x.id === it.id) || {}, now);
         }
@@ -1090,7 +1209,7 @@
             const now = Date.now(), d = new Date(now);
             const code = `${String(d.getFullYear()).slice(2)}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
             currentOrder = {
-                orderId: `ORD-${code}`, status: 'new', department: 'المبيعات', dueDate: '',
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', department: 'المبيعات', dueDate: '',
                 customer: '', customerPhone: '', customerTaxNo: '', vatInclusive: false,
                 discount: 0, shippingFee: 0, terms: getCompanyInfo().defaultTerms || '',
                 shipping: { city: '', address: '', carrier: '', trackingNo: '' },
@@ -1106,7 +1225,7 @@
             const s = getStaffProfile();
             currentOrder = {
                 ...JSON.parse(JSON.stringify(source)),
-                orderId: `ORD-${code}`, status: 'new',
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new',
                 items: (source.items || []).filter(i => !i.deleted).map(it => ({ ...JSON.parse(JSON.stringify(it)), id: uid('IT'), deleted: false, updatedAt: now })),
                 printFiles: [],
                 notes: [{ id: uid('NT'), text: `[نسخة جديدة] تم إنشاء هذا الطلب كنسخة من الطلب ${source.orderId}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: source.department || 'المبيعات', at: now }],
@@ -1134,6 +1253,10 @@
             }
             if (el('ord-dept')) el('ord-dept').value = currentOrder.department || 'المبيعات';
             if (el('ord-due-date')) el('ord-due-date').value = currentOrder.dueDate || '';
+            document.querySelectorAll('[data-extra]').forEach(f => {
+                const v = currentOrder[f.dataset.extra];
+                if (f.type === 'checkbox') f.checked = !!v; else f.value = v || '';
+            });
             if (el('ord-customer')) el('ord-customer').value = currentOrder.customer || '';
             if (el('ord-customer-phone')) el('ord-customer-phone').value = currentOrder.customerPhone || '';
             if (el('ord-customer-tax')) el('ord-customer-tax').value = currentOrder.customerTaxNo || '';
@@ -1147,6 +1270,40 @@
             if (el('ship-tracking')) el('ship-tracking').value = currentOrder.shipping?.trackingNo || '';
             if (el('btn-cancel-order')) el('btn-cancel-order').textContent = currentOrder.status === 'cancelled' ? 'استعادة الطلب' : 'إلغاء الطلب';
             renderOrderItems(); renderPrintFiles(); renderOrderNotes(); updateTotalsUI();
+        }
+        // International form for wa.me: 05xxxxxxxx becomes 9665xxxxxxxx.
+        function waNumber(phone) {
+            let n = String(phone || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d+]/g, '');
+            if (n.startsWith('+')) n = n.slice(1);
+            else if (n.startsWith('00')) n = n.slice(2);
+            else if (/^05\d{8}$/.test(n)) n = '966' + n.slice(1);
+            else if (/^5\d{8}$/.test(n)) n = '966' + n;
+            return n.replace(/\D/g, '');
+        }
+        async function pickContact(target) {
+            if (!navigator.contacts?.select) return showToast('اختيار جهات الاتصال غير مدعوم في هذا المتصفح.');
+            let c;
+            try { [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false }); } catch { return; }
+            if (!c) return;
+            const name = c.name?.[0] || '', phone = c.tel?.[0] || '';
+            if (target === 'dialog') {
+                if (!el('cust-dlg-name').value && !el('cust-dlg-name').disabled) el('cust-dlg-name').value = name;
+                if (phone) el('cust-dlg-phone').value = phone;
+                return;
+            }
+            if (!currentOrder) return;
+            if (!currentOrder.customer && name) { el('ord-customer').value = name; onOrderFieldChange('customer', name); }
+            if (phone) { el('ord-customer-phone').value = phone; onOrderFieldChange('customerPhone', phone); }
+        }
+        // Opens the customer's chat with a ready message; the user presses send.
+        function openCustomerChat() {
+            if (!currentOrder) return;
+            const number = waNumber(currentOrder.customerPhone);
+            if (number.length < 10) return showToast('أدخل رقم جوال صحيحاً.');
+            const text = [`مرحباً ${currentOrder.customer || ''}`.trim(), `طلب رقم: ${currentOrder.orderId}`,
+                `الحالة: ${ORDER_STATUSES[currentOrder.status]?.label || ''}`,
+                `الإجمالي: ${formatMoney(computeOrderTotals(currentOrder).grand)} ر.س`].join('\n');
+            window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
         }
         function updateTotalsUI() {
             if (!currentOrder) return;
@@ -1181,6 +1338,10 @@
                 if (it.deleted) return '';
                 const rowTotal = (Number(it.qty) || 0) * (Number(it.unitPrice) || 0);
                 return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                    <select onchange="applyCatalogItem(${idx}, this.value)" class="w-full text-xs font-bold border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                        <option value="">— اختر من قائمة البنود —</option>
+                        ${catalogCache.map(c => `<option value="${c.id}" ${sameId(c, it.catalogId) ? 'selected' : ''}>${String(c.desc || '').replace(/</g, '&lt;')} — ${formatMoney(c.unitPrice || 0)} / ${String(c.unit || 'حبة').replace(/</g, '&lt;')}</option>`).join('')}
+                    </select>
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                         <div class="sm:col-span-4">
                             <label class="block text-[10px] font-bold text-slate-500 mb-0.5">وصف البند</label>
@@ -1247,8 +1408,11 @@
             if (!it) return;
             const desc = (it.desc || '').trim();
             if (!desc) return showToast('يرجى كتابة وصف البند أولاً.');
-            const existing = catalogCache.find(c => c.desc === desc);
-            await txPut('catalog', {
+            const id = linkId(catalogCache, it.catalogId, 'desc', desc) || uid('CA');
+            const existing = catalogCache.find(c => c.id === id);
+            it.catalogId = id;
+            await saveRow('catalog', {
+                ...existing, id,
                 desc, unit: (it.unit || existing?.unit || 'حبة').trim(),
                 unitPrice: Number(it.unitPrice) || existing?.unitPrice || 0,
                 priceIncludesVat: currentOrder?.vatInclusive ?? existing?.priceIncludesVat ?? false,
@@ -1259,10 +1423,31 @@
             await fetchCatalog();
             showToast(`تم حفظ "${desc}" في القوائم السريعة ✅`);
         }
+        // Catalogue price for a quantity, in the order's VAT mode.
+        function catalogPrice(c, qty) {
+            const tier = [...(c.tiers || [])].sort((a, b) => a.qty - b.qty).filter(t => t.qty <= qty).pop();
+            const price = adjustPriceForVat(tier ? tier.unitPrice : c.unitPrice, c.priceIncludesVat, currentOrder.vatInclusive);
+            return Math.round(price * 10000) / 10000;
+        }
+        function applyCatalogItem(idx, id) {
+            const it = currentOrder?.items?.[idx], c = catalogCache.find(x => x.id === id);
+            if (!it) return;
+            it.catalogId = c ? c.id : '';
+            if (c) Object.assign(it, { desc: c.desc, unit: c.unit || 'حبة', unitPrice: catalogPrice(c, Number(it.qty) || 0), image: c.image || '' });
+            it.updatedAt = currentOrder.updatedAt = Date.now();
+            renderOrderItems(); updateTotalsUI(); scheduleAutoSave(true);
+        }
         function updateItemField(idx, field, val) {
             if (!currentOrder || !currentOrder.items[idx]) return;
             const it = currentOrder.items[idx];
+            if (field === 'desc' && it.desc !== val) it.catalogId = '';
             it[field] = val; it.updatedAt = Date.now(); currentOrder.updatedAt = Date.now();
+            const linked = field === 'qty' && catalogCache.find(c => sameId(c, it.catalogId));
+            if (linked && linked.tiers?.length) {
+                it.unitPrice = catalogPrice(linked, val);
+                const priceInput = el(`item-row-price-${idx}`);
+                if (priceInput) priceInput.value = it.unitPrice;
+            }
             const totEl = el(`item-row-total-${idx}`);
             if (totEl) totEl.value = ((Number(it.qty) || 0) * (Number(it.unitPrice) || 0)).toFixed(2);
             updateTotalsUI(); scheduleAutoSave();
@@ -1291,7 +1476,7 @@
             wrap.innerHTML = files.map((f, i) => `
                 <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
                     <span class="font-bold text-slate-700 truncate">${f.name || f.url || 'ملف'}</span>
-                    <button type="button" onclick="currentOrder.printFiles.splice(${i},1);renderPrintFiles();scheduleAutoSave(true)" class="text-rose-600 font-bold">×</button>
+                    <button type="button" onclick="(currentOrder.removedFiles=currentOrder.removedFiles||[]).push(currentOrder.printFiles[${i}].id);currentOrder.printFiles.splice(${i},1);renderPrintFiles();scheduleAutoSave(true)" class="text-rose-600 font-bold">×</button>
                 </div>`).join('');
         }
         function addPrintFile() {
@@ -1326,16 +1511,17 @@
             if (!matches.length) { box.classList.add('hidden'); return; }
             box.innerHTML = matches.map(c => {
                 const safeName = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                return `<button type="button" onclick="selectCustomerSuggest('${safeName}')" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2">
+                return `<button type="button" onclick="selectCustomerSuggest('${c.id}')" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2">
                     <span class="font-bold text-slate-800">${c.name || ''}</span>
                     <span class="text-[10px] text-slate-500">${c.phone || ''}</span>
                 </button>`;
             }).join('');
             box.classList.remove('hidden');
         }
-        function selectCustomerSuggest(name) {
-            const c = customersCache.find(x => x.name === name);
+        function selectCustomerSuggest(id) {
+            const c = customersCache.find(x => x.id === id);
             if (!currentOrder || !c) return;
+            currentOrder.customerId = c.id;
             currentOrder.customer = c.name || ''; currentOrder.customerPhone = c.phone || ''; currentOrder.customerTaxNo = c.taxNo || '';
             if (el('ord-customer')) el('ord-customer').value = currentOrder.customer;
             if (el('ord-customer-phone')) el('ord-customer-phone').value = currentOrder.customerPhone;
@@ -1368,7 +1554,14 @@
         function onOrderFieldChange(field, value) {
             if (!currentOrder) return;
             const prevValue = currentOrder[field];
+            // Production and later need the customer's approval.
+            if (field === 'status' && ['in_production', 'ready_dispatch', 'shipped', 'delivered'].includes(value) && !currentOrder.approved
+                && !confirm('لم يعمد العميل الطلب. المتابعة رغم ذلك؟')) {
+                el('ord-status').value = prevValue || 'new';
+                return;
+            }
             currentOrder[field] = value;
+            if (field === 'customer') currentOrder.customerId = '';
             currentOrder.fieldUpdatedAt = currentOrder.fieldUpdatedAt || {};
             currentOrder.fieldUpdatedAt[field] = Date.now();
             currentOrder.updatedAt = Date.now();
@@ -1415,15 +1608,15 @@
                     <div class="text-slate-600">جوال: ${c.phone || '—'}</div>
                     ${c.taxNo ? `<div class="text-slate-500 text-[11px]">الضريبي: ${c.taxNo}</div>` : ''}
                     <div class="flex justify-end gap-1.5 pt-1">
-                        <button type="button" onclick="openCustomerDialog('${safe}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
-                        <button type="button" onclick="deleteCustomer('${safe}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">حذف</button>
+                        <button type="button" onclick="openCustomerDialog('${c.id}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
+                        <button type="button" onclick="deleteCustomer('${c.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">إلغاء</button>
                     </div>
                 </div>`;
             }).join('');
         }
         function openCustomerDialog(name = null) {
             editingCustomerOriginalName = name ? String(name) : null;
-            const existing = name ? customersCache.find(c => c.name === name) : null;
+            const existing = name ? customersCache.find(c => c.id === name) : null;
             el('cust-dialog-title').textContent = existing ? 'تحرير عميل' : 'إضافة عميل جديد';
             el('cust-dlg-name').value = existing ? (existing.name || '') : '';
             el('cust-dlg-name').disabled = !!existing;
@@ -1439,10 +1632,12 @@
                 if (!db.objectStoreNames.contains('customers')) {
                     return showToast('مخزن العملاء غير مهيأ — أعد تحميل الصفحة.');
                 }
-                const name = (editingCustomerOriginalName || el('cust-dlg-name')?.value || '').trim();
+                const existing = customersCache.find(c => c.id === editingCustomerOriginalName);
+                const name = (existing?.name || el('cust-dlg-name')?.value || '').trim();
                 if (!name) return showToast('اسم العميل مطلوب.');
-                const ok = await txPut('customers', {
-                    name,
+                if (!existing && customersCache.some(c => norm(c.name) === norm(name))) return showToast('اسم العميل موجود مسبقاً.');
+                const ok = await saveRow('customers', {
+                    ...existing, id: existing?.id || uid('CU'), name,
                     phone: (el('cust-dlg-phone')?.value || '').trim(),
                     taxNo: (el('cust-dlg-tax')?.value || '').trim(),
                     updatedAt: Date.now()
@@ -1458,18 +1653,20 @@
             }
         }
         async function deleteCustomer(name) {
-            if (!confirm(`هل تريد حذف العميل "${name}"؟`)) return;
-            await txDel('customers', name);
+            if (!confirm(`هل تريد إلغاء العميل "${customersCache.find(c => c.id === name)?.name}"؟`)) return;
+            await removeRecord('customers', name);
             await fetchCustomers();
             renderCustomersTab();
-            showToast('تم حذف العميل.');
+            showToast('تم إلغاء العميل.');
         }
         async function quickSaveCustomerToDirectory() {
             if (!currentOrder) return;
             const name = (currentOrder.customer || '').trim();
             if (!name) return showToast('يرجى إدخال اسم العميل أولاً.');
-            await txPut('customers', {
-                name,
+            const id = linkId(customersCache, currentOrder.customerId, 'name', name) || uid('CU');
+            currentOrder.customerId = id;
+            await saveRow('customers', {
+                ...customersCache.find(c => c.id === id), id, name,
                 phone: (currentOrder.customerPhone || '').trim(),
                 taxNo: (currentOrder.customerTaxNo || '').trim(),
                 updatedAt: Date.now()
@@ -1499,15 +1696,15 @@
                         </div>
                     </div>
                     <div class="flex justify-end gap-1.5 pt-1">
-                        <button type="button" onclick="openCatalogDialog('${safe}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
-                        <button type="button" onclick="deleteCatalogItem('${safe}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">حذف</button>
+                        <button type="button" onclick="openCatalogDialog('${it.id}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
+                        <button type="button" onclick="deleteCatalogItem('${it.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">إلغاء</button>
                     </div>
                 </div>`;
             }).join('');
         }
         function openCatalogDialog(desc = null) {
             editingCatalogOriginalDesc = desc ? String(desc) : null;
-            const existing = desc ? catalogCache.find(it => it.desc === desc) : null;
+            const existing = desc ? catalogCache.find(it => it.id === desc) : null;
             if (el('cat-dialog-title')) el('cat-dialog-title').textContent = existing ? 'تحرير بند' : 'إضافة بند جديد';
             const descInp = el('cat-dlg-desc');
             if (descInp) { descInp.value = existing ? (existing.desc || '') : ''; descInp.disabled = !!existing; }
@@ -1516,7 +1713,7 @@
             if (el('cat-dlg-price')) el('cat-dlg-price').value = existing ? (existing.unitPrice ?? 0) : '';
             if (el('cat-dlg-vat')) el('cat-dlg-vat').checked = !!existing?.priceIncludesVat;
             catalogDialogImage = existing?.image || '';
-            catalogDialogTiers = Array.isArray(existing?.tiers) ? existing.tiers.map(t => ({ qty: Number(t.qty) || 0, unitPrice: Number(t.unitPrice) || 0 })) : [];
+            catalogDialogTiers = Array.isArray(existing?.tiers) ? existing.tiers.map(t => ({ id: t.id, qty: Number(t.qty) || 0, unitPrice: Number(t.unitPrice) || 0 })) : [];
             renderCatalogDialogImage();
             renderCatalogDialogTiers();
             el('catalog-dialog-modal')?.classList.remove('hidden');
@@ -1551,14 +1748,17 @@
             try {
                 if (document.activeElement) document.activeElement.blur();
                 if (!db) await initDB();
-                const desc = (editingCatalogOriginalDesc || el('cat-dlg-desc')?.value || '').trim();
+                const existing = catalogCache.find(c => c.id === editingCatalogOriginalDesc);
+                const desc = (existing?.desc || el('cat-dlg-desc')?.value || '').trim();
                 if (!desc) return showToast('وصف البند مطلوب.');
-                await txPut('catalog', {
+                if (!existing && catalogCache.some(c => norm(c.desc) === norm(desc))) return showToast('وصف البند موجود مسبقاً.');
+                await saveRow('catalog', {
+                    ...existing, id: existing?.id || uid('CA'),
                     desc, unit: (el('cat-dlg-unit')?.value || '').trim() || 'حبة',
                     unitPrice: parseFloat(el('cat-dlg-price')?.value) || 0,
                     priceIncludesVat: !!el('cat-dlg-vat')?.checked,
                     image: catalogDialogImage || '',
-                    tiers: catalogDialogTiers.filter(t => t.qty > 0).sort((a, b) => a.qty - b.qty),
+                    tiers: catalogDialogTiers.filter(t => t.qty > 0).sort((a, b) => a.qty - b.qty).map(t => ({ ...t, id: t.id || uid('TR') })),
                     updatedAt: Date.now()
                 });
                 await fetchCatalog();
@@ -1571,11 +1771,11 @@
             }
         }
         async function deleteCatalogItem(desc) {
-            if (!confirm(`هل تريد حذف البند "${desc}"؟`)) return;
-            await txDel('catalog', desc);
+            if (!confirm(`هل تريد إلغاء البند "${catalogCache.find(c => c.id === desc)?.desc}"؟`)) return;
+            await removeRecord('catalog', desc);
             await fetchCatalog();
             renderCatalogTab();
-            showToast('تم حذف البند.');
+            showToast('تم إلغاء البند.');
         }
 
         // Order Notes & Cancel / Delete
@@ -1599,7 +1799,7 @@
         async function confirmHardDeleteOrder() {
             if (!currentOrder) return;
             if (!confirm(`هل أنت متأكد من الحذف النهائي للطلب ${currentOrder.orderId}؟`)) return;
-            await txDel('orders', currentOrder.orderId);
+            await removeRecord('orders', currentOrder.id);
             currentOrder = null;
             await fetchAllOrders();
             renderFilterChips();
@@ -1663,9 +1863,9 @@
                     const arr = Array.isArray(JSON.parse(e.target.result)) ? JSON.parse(e.target.result) : [];
                     let count = 0;
                     for (const item of arr) {
-                        if (scope === 'orders' && item?.orderId) { await putOrder(item); count++; }
-                        else if (scope === 'customers' && item?.name) { await txPut('customers', item); count++; }
-                        else if (scope === 'catalog' && item?.desc) { await txPut('catalog', item); count++; }
+                        if (scope === 'orders' && item?.orderId) { await receive('orders', item); count++; }
+                        else if (scope === 'customers' && item?.name) { await receive('customers', item); count++; }
+                        else if (scope === 'catalog' && item?.desc) { await receive('catalog', item); count++; }
                     }
                     await Promise.all([fetchAllOrders(), fetchCustomers(), fetchCatalog()]);
                     renderFilterChips(); renderOrdersList(); renderCustomersTab(); renderCatalogTab();
@@ -1678,7 +1878,8 @@
         async function sendQuickListsHtmlPacket(scope = null) {
             const cust = scope === 'catalog' ? [] : (scope === 'customers' ? getFilteredCustomers() : customersCache);
             const cat = scope === 'customers' ? [] : (scope === 'catalog' ? getFilteredCatalog() : catalogCache);
-            const payload = { customers: cust, catalog: cat, exportedAt: Date.now() };
+            const retired = async (store, skip) => skip ? [] : (await txAll(store)).filter(r => r.canceled);
+            const payload = { customers: [...cust, ...await retired('customers', scope === 'catalog')], catalog: [...cat, ...await retired('catalog', scope === 'customers')], exportedAt: Date.now() };
             const targetUrl = `${APP_BASE_URL}#lists=${encodeURIComponent(JSON.stringify(payload))}`;
             const label = scope === 'customers' ? 'قائمة العملاء' : scope === 'catalog' ? 'قائمة البنود' : 'القوائم السريعة';
             const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>مزامنة ${label}</title></head><body style="font-family:Cairo,sans-serif;text-align:center;padding:40px;"><h2>جاري فتح مزامنة ${label}...</h2><a href="${targetUrl}" style="display:inline-block;padding:12px 24px;background:#00a0dc;color:#fff;text-decoration:none;border-radius:12px;font-weight:bold;">فتح المزامنة</a><script>window.location.replace(${JSON.stringify(targetUrl)});<\/script></body></html>`;
@@ -1696,22 +1897,15 @@
             const incCust = Array.isArray(pendingIncomingQuickLists.customers) ? pendingIncomingQuickLists.customers : [];
             const incCat = Array.isArray(pendingIncomingQuickLists.catalog) ? pendingIncomingQuickLists.catalog : [];
             if (mode === 'replace') {
-                for (const c of customersCache) await txDel('customers', c.name);
-                for (const it of catalogCache) await txDel('catalog', it.desc);
+                for (const c of customersCache) await removeRecord('customers', c.id);
+                for (const it of catalogCache) await removeRecord('catalog', it.id);
             }
-            for (const c of incCust) {
-                if (!c?.name) continue;
-                const ex = customersCache.find(x => x.name === c.name);
-                if (mode === 'add_only' && ex) continue;
-                if (mode === 'merge' && ex && (ex.updatedAt || 0) > (c.updatedAt || 0)) continue;
-                await txPut('customers', c);
-            }
-            for (const it of incCat) {
-                if (!it?.desc) continue;
-                const ex = catalogCache.find(x => x.desc === it.desc);
-                if (mode === 'add_only' && ex) continue;
-                if (mode === 'merge' && ex && (ex.updatedAt || 0) > (it.updatedAt || 0)) continue;
-                await txPut('catalog', it);
+            for (const [store, key, rows] of [['customers', 'name', incCust], ['catalog', 'desc', incCat]]) {
+                for (const r of rows) {
+                    if (!r?.[key]) continue;
+                    if (mode === 'add_only' && (await txAll(store)).some(x => sameId(x, r.id) || norm(x[key]) === norm(r[key]))) continue;
+                    if (mode === 'replace') await txPut(store, r); else await receive(store, r);
+                }
             }
             await Promise.all([fetchCustomers(), fetchCatalog()]);
             renderCustomersTab(); renderCatalogTab(); closeIncomingListsModal();
@@ -1721,40 +1915,48 @@
         // Rename / Unify Primary Keys
         function openRenameDialog(type, oldKey) {
             if (!oldKey) return;
-            renameContext = { type, oldKey };
-            const isCust = type === 'customer';
+            const isCust = type === 'customer', id = oldKey;
+            const rec = (isCust ? customersCache : catalogCache).find(r => r.id === id);
+            if (!rec) return;
+            oldKey = isCust ? rec.name : rec.desc;
+            renameContext = { type, oldKey, id };
             el('rename-modal-title').textContent = isCust ? '🔄 تغيير / توحيد اسم العميل' : '🔄 تغيير / توحيد وصف البند';
             el('rename-modal-hint').textContent = isCust
-                ? 'سيتم تحديث اسم العميل في دليل العملاء وفي جميع الطلبات السابقة المرتبطة به. إذا كان الاسم الجديد موجوداً مسبقاً، سيتم الدمج والتوحيد.'
-                : 'سيتم تحديث وصف البند في قائمة البنود وفي جميع الطلبات السابقة التي تحتوي عليه. إذا كان الوصف الجديد موجوداً مسبقاً، سيتم الدمج والتوحيد.';
+                ? 'سيتم تحديث اسم العميل في دليل العملاء وفي جميع الطلبات السابقة المرتبطة به.'
+                : 'سيتم تحديث وصف البند في قائمة البنود وفي جميع الطلبات السابقة المرتبطة به.';
             el('rename-old-val').value = oldKey;
             el('rename-new-val').value = oldKey;
             el('rename-key-modal').classList.remove('hidden');
         }
         async function applyRenameKey() {
-            const { type, oldKey } = renameContext;
+            const { type, oldKey, id } = renameContext;
             const newKey = (el('rename-new-val').value || '').trim();
             if (!type || !oldKey || !newKey) return showToast('يرجى إدخال الاسم الجديد.');
             if (newKey === oldKey) { el('rename-key-modal').classList.add('hidden'); return; }
+            const taken = type === 'customer' ? customersCache.some(c => c.id !== id && norm(c.name) === norm(newKey)) : catalogCache.some(c => c.id !== id && norm(c.desc) === norm(newKey));
+            if (taken) return showToast('هذا الاسم موجود مسبقاً.');
             const now = Date.now(); let updatedOrdersCount = 0;
             if (type === 'customer') {
-                const oldRec = customersCache.find(c => c.name === oldKey);
-                if (oldRec) { if (!customersCache.find(c => c.name === newKey)) await txPut('customers', { ...oldRec, name: newKey, updatedAt: now }); await txDel('customers', oldKey); }
-                for (const o of ordersCache) { if (o.customer === oldKey) { o.customer = newKey; o.updatedAt = now; await stampOrder(o); await putOrder(o); updatedOrdersCount++; } }
-                if (currentOrder && currentOrder.customer === oldKey) { currentOrder.customer = newKey; if (el('ord-customer')) el('ord-customer').value = newKey; }
+                const sole = customersCache.filter(c => c.name === oldKey).length === 1;
+                await saveRow('customers', { ...customersCache.find(c => c.id === id), name: newKey });
+                await fetchCustomers();
+                const hit = o => sameId(customersCache.find(c => c.id === id), o.customerId) || (!o.customerId && sole && o.customer === oldKey);
+                for (const o of ordersCache) { if (hit(o)) { o.customerId = id; o.customer = newKey; o.updatedAt = now; await stampOrder(o); await putOrder(o); updatedOrdersCount++; } }
+                if (currentOrder && hit(currentOrder)) { currentOrder.customerId = id; currentOrder.customer = newKey; if (el('ord-customer')) el('ord-customer').value = newKey; }
                 await Promise.all([fetchCustomers(), fetchAllOrders()]);
                 el('customer-dialog-modal').classList.add('hidden'); el('rename-key-modal').classList.add('hidden');
                 renderCustomersTab(); renderOrdersList();
                 showToast(`تم توحيد اسم العميل في القائمة و${updatedOrdersCount} طلب ✅`);
             } else {
-                const oldRec = catalogCache.find(it => it.desc === oldKey);
-                if (oldRec) { if (!catalogCache.find(it => it.desc === newKey)) await txPut('catalog', { ...oldRec, desc: newKey, updatedAt: now }); await txDel('catalog', oldKey); }
+                const sole = catalogCache.filter(c => c.desc === oldKey).length === 1;
+                await saveRow('catalog', { ...catalogCache.find(c => c.id === id), desc: newKey });
+                await fetchCatalog();
+                const hit = it => sameId(catalogCache.find(c => c.id === id), it.catalogId) || (!it.catalogId && sole && it.desc === oldKey);
+                const relabel = it => { if (!hit(it)) return false; it.catalogId = id; it.desc = newKey; it.updatedAt = now; return true; };
                 for (const o of ordersCache) {
-                    let changed = false;
-                    (o.items || []).forEach(it => { if (it.desc === oldKey) { it.desc = newKey; it.updatedAt = now; changed = true; } });
-                    if (changed) { o.updatedAt = now; await stampOrder(o); await putOrder(o); updatedOrdersCount++; }
+                    if ((o.items || []).filter(relabel).length) { o.updatedAt = now; await stampOrder(o); await putOrder(o); updatedOrdersCount++; }
                 }
-                if (currentOrder) { currentOrder.items.forEach(it => { if (it.desc === oldKey) { it.desc = newKey; it.updatedAt = now; } }); renderOrderItems(); }
+                if (currentOrder) { currentOrder.items.forEach(relabel); renderOrderItems(); }
                 await Promise.all([fetchCatalog(), fetchAllOrders()]);
                 el('catalog-dialog-modal').classList.add('hidden'); el('rename-key-modal').classList.add('hidden');
                 renderCatalogTab(); renderOrdersList();
@@ -1978,7 +2180,7 @@
             await saveCurrentOrder(false); renderOrderEditor();
             el('send-html-modal').classList.add('hidden');
             const tot = computeOrderTotals(currentOrder);
-            const targetUrl = `${APP_BASE_URL}#data=${encodeURIComponent(JSON.stringify(currentOrder))}`;
+            const targetUrl = `${APP_BASE_URL}#data=${encodeURIComponent(JSON.stringify(await orderPacket(currentOrder)))}`;
             const latestNote = (currentOrder.notes || [])[0];
             const latestNoteLine = latestNote?.text ? `\nآخر تحديث: ${latestNote.text}${latestNote.byName ? ` (${latestNote.byName})` : ''}` : '';
             const caption = `طلب رقم: ${currentOrder.orderId}\nالعميل: ${currentOrder.customer || '—'}\nالقسم المستهدف: ${targetDept}\nالإجمالي: ${formatMoney(tot.grand)} ر.س${latestNoteLine}`;
@@ -1992,13 +2194,189 @@
             showToast('تم تنزيل ملف التوجيه، يمكنك إرساله عبر واتساب.');
         }
 
+        // A routed order carries the customer and catalogue records it uses, without images.
+        async function orderPacket(order) {
+            const related = async (store, ids) => {
+                const rows = await txAll(store);
+                const wanted = rows.filter(r => ids.some(id => sameId(r, id))).map(r => r.id);
+                return rows.filter(r => wanted.includes(r.id) || wanted.includes(r.mergedInto)).map(({ image, ...r }) => r);
+            };
+            return {
+                ...order, items: (order.items || []).map(({ image, ...it }) => it),
+                _customers: await related('customers', [order.customerId]),
+                _catalog: await related('catalog', (order.items || []).map(i => i.catalogId))
+            };
+        }
+        async function receivePacket(packet) {
+            const { _customers = [], _catalog = [], ...order } = packet;
+            for (const r of _customers) await receive('customers', r);
+            for (const r of _catalog) await receive('catalog', r);
+            await receive('orders', order);
+            await Promise.all([fetchCustomers(), fetchCatalog()]);
+        }
+
+        // Full sync as JSON in a .txt file.
+        async function buildSync() {
+            const deleted = (await txAll('settings')).filter(x => x.key.startsWith('del:')).map(x => x.key);
+            return JSON.stringify({ app: 'luluahpress', type: 'sync', schemaVersion: 1, sentAt: Date.now(),
+                customers: await txAll('customers'), catalog: await txAll('catalog'), orders: await txAll('orders'), deleted });
+        }
+        async function applySync(text) {
+            let data;
+            try { data = JSON.parse(text); } catch { return showToast('ملف غير صالح.'); }
+            if (data?.app !== 'luluahpress' || data.type !== 'sync') return showToast('ليس ملف مزامنة.');
+            if (!confirm(`استيراد ${data.orders?.length || 0} طلب و${data.customers?.length || 0} عميل و${data.catalog?.length || 0} بند؟`)) return;
+            for (const key of data.deleted || []) {
+                if (!String(key).startsWith('del:')) continue;
+                await txPut('settings', { key }); await txDel('orders', key.slice(4));
+            }
+            for (const store of ['customers', 'catalog', 'orders']) for (const r of data[store] || []) await receive(store, r);
+            await Promise.all([fetchAllOrders(), fetchCustomers(), fetchCatalog()]);
+            renderFilterChips(); renderOrdersList(); renderCustomersTab(); renderCatalogTab();
+            showToast('تمت المزامنة ✅');
+        }
+        async function shareSync() {
+            const file = new File([await buildSync()], `luluah-sync-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
+            if (navigator.canShare?.({ files: [file] })) {
+                try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+            }
+            const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        }
+        async function importSyncFile(input) {
+            if (input.files[0]) await applySync(await input.files[0].text());
+            input.value = '';
+        }
+        // A file delivered through "Share" (Web Share Target).
+        async function checkSharedFile() {
+            if (!window.caches) return;
+            const inbox = await caches.open('luluah-lp-inbox'), item = await inbox.match('file');
+            if (item) { await inbox.delete('file'); await applySync(await item.text()); }
+        }
+
+        // ---- Record management: missing records, manual merge, cancelled records ----
+        const TABLES_UI = { customers: { title: 'العملاء', key: 'name', fields: { name: 'الاسم', phone: 'الجوال', taxNo: 'الرقم الضريبي' } },
+                            catalog: { title: 'البنود', key: 'desc', fields: { desc: 'الوصف', unit: 'الوحدة', unitPrice: 'السعر' } } };
+        const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+        const uiButton = (text, onclick) => make('button', { type: 'button', textContent: text, onclick, className: 'bg-sky-50 border border-sky-200 text-sky-800 font-bold text-xs px-3 py-2 rounded-lg' });
+        const uiSelect = options => make('select', { className: 'w-full border border-slate-300 rounded-lg p-2' }, ...options.map(([value, textContent]) => make('option', { value, textContent })));
+        function openPanel(...content) {
+            el('records-panel')?.remove();
+            const close = uiButton('إغلاق', () => el('records-panel').remove());
+            document.body.append(make('div', { id: 'records-panel', className: 'fixed inset-0 z-50 bg-white overflow-auto p-4 space-y-3 text-xs' }, close, ...content));
+        }
+        async function findMissing() {
+            const [orders, customers, catalog] = [await txAll('orders'), await txAll('customers'), await txAll('catalog')];
+            const found = new Map();
+            const check = (store, rows, id) => { if (id && !rows.some(r => sameId(r, id))) found.set(store + id, { store, id }); };
+            for (const o of orders) {
+                check('customers', customers, o.customerId);
+                for (const it of o.items || []) if (!it.deleted) check('catalog', catalog, it.catalogId);
+            }
+            return [...found.values()];
+        }
+        async function requestMissing() {
+            const wanted = await findMissing();
+            const url = `${APP_BASE_URL}#request=${encodeURIComponent(JSON.stringify(wanted))}`;
+            const html = `<!DOCTYPE html><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><p dir="rtl"><a href="${url}">فتح طلب السجلات</a></p><script>location.replace(${JSON.stringify(url)})<\/script>`;
+            const file = new File([html], 'records-request.html', { type: 'text/html' });
+            if (navigator.canShare?.({ files: [file] })) {
+                try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+            }
+            make('a', { href: URL.createObjectURL(file), download: file.name }).click();
+        }
+        async function buildReply(wanted) {
+            const data = { app: 'luluahpress', type: 'sync', schemaVersion: 1, sentAt: Date.now(), orders: [], deleted: [] };
+            for (const store of ['customers', 'catalog']) {
+                const rows = await txAll(store), ids = wanted.filter(w => w.store === store).map(w => w.id);
+                const hit = rows.filter(r => ids.some(id => sameId(r, id))).map(r => r.id);
+                data[store] = rows.filter(r => hit.includes(r.id) || hit.includes(r.mergedInto));
+            }
+            return JSON.stringify(data);
+        }
+        function answerRequest(wanted) {
+            openPanel(make('p', { textContent: `طُلب منك إرسال ${wanted.length} من السجلات.` }), uiButton('إرسال السجلات', async () => {
+                const file = new File([await buildReply(wanted)], 'luluah-reply.txt', { type: 'text/plain' });
+                if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
+                else make('a', { href: URL.createObjectURL(file), download: file.name }).click();
+            }));
+        }
+
+        // The user picks which record stays and, where they differ, which values.
+        async function mergeRecords(store, keepId, dropId, values) {
+            const rows = await txAll(store), keep = rows.find(r => r.id === keepId), drop = rows.find(r => r.id === dropId);
+            if (!keep || !drop || keepId === dropId) return;
+            const aliases = [...new Set([...(keep.aliases || []), dropId, ...(drop.aliases || [])])].filter(x => x !== keepId);
+            await saveRow(store, { ...keep, ...values, aliases });
+            await retire(store, drop, { mergedInto: keepId });
+            const final = (await txAll(store)).find(r => r.id === keepId);
+            const linked = id => sameId(final, id);
+            for (const o of await txAll('orders')) {
+                let changed = false;
+                if (store === 'customers' && linked(o.customerId)) { o.customerId = keepId; o.customer = final.name; changed = true; }
+                if (store === 'catalog') for (const it of o.items || []) if (linked(it.catalogId)) { it.catalogId = keepId; it.desc = final.desc; changed = true; }
+                if (changed) { o.updatedAt = Date.now(); await stampOrder(o); await putOrder(o); }
+            }
+            currentOrder = null;
+            await Promise.all([fetchCustomers(), fetchCatalog(), fetchAllOrders()]);
+            renderOrdersList(); renderCustomersTab(); renderCatalogTab();
+        }
+        async function restoreRecord(store, id) {
+            const rows = await txAll(store), rec = rows.find(r => r.id === id), key = TABLES_UI[store].key;
+            if (rows.some(r => !r.canceled && norm(r[key]) === norm(rec[key]))) return showToast('يوجد سجل فعّال بنفس الاسم.');
+            await retire(store, rec, { canceled: false });
+            await Promise.all([fetchCustomers(), fetchCatalog()]);
+            renderCustomersTab(); renderCatalogTab();
+        }
+        async function openRecordsPanel() {
+            const missing = await findMissing(), parts = [];
+            parts.push(make('h3', { className: 'font-black', textContent: `السجلات الناقصة: ${missing.length}` }));
+            if (missing.length) parts.push(uiButton('طلبها من المرسل', requestMissing));
+            for (const [store, def] of Object.entries(TABLES_UI)) {
+                const rows = await txAll(store), active = rows.filter(r => !r.canceled);
+                const options = [['', '—'], ...active.map(r => [r.id, `${r[def.key]} ${r.phone || ''}`])];
+                const keep = uiSelect(options), drop = uiSelect(options), choices = make('div');
+                let picks = [];
+                const compare = () => {
+                    picks = []; choices.replaceChildren();
+                    const a = active.find(r => r.id === keep.value), b = active.find(r => r.id === drop.value);
+                    if (!a || !b || a === b) return;
+                    for (const [field, label] of Object.entries(def.fields)) {
+                        if (a[field] === b[field] || b[field] === undefined || b[field] === '') continue;
+                        const sel = uiSelect([['a', String(a[field] ?? '')], ['b', String(b[field])]]);
+                        if (a[field] === undefined || a[field] === '') sel.value = 'b';
+                        picks.push([field, sel, a, b]); choices.append(make('label', { textContent: label }, sel));
+                    }
+                };
+                keep.onchange = drop.onchange = compare;
+                parts.push(make('h3', { className: 'font-black', textContent: 'دمج ' + def.title }),
+                    make('label', { textContent: 'السجل الذي يبقى' }, keep), make('label', { textContent: 'السجل المكرر' }, drop), choices,
+                    uiButton('دمج', async () => {
+                        if (!keep.value || !drop.value || keep.value === drop.value) return showToast('اختر سجلين مختلفين.');
+                        if (!confirm('تأكيد الدمج؟')) return;
+                        const values = Object.fromEntries(picks.map(([field, sel, a, b]) => [field, (sel.value === 'a' ? a : b)[field]]));
+                        await mergeRecords(store, keep.value, drop.value, values); openRecordsPanel();
+                    }));
+                for (const r of rows.filter(x => x.canceled)) {
+                    const target = rows.find(x => x.id === r.mergedInto);
+                    parts.push(make('div', {}, `${r[def.key]} — ${r.mergedInto ? 'مدمج في ' + (target?.[def.key] || '') : 'ملغى'} `,
+                        ...(r.mergedInto ? [] : [uiButton('استعادة', async () => { await restoreRecord(store, r.id); openRecordsPanel(); })])));
+                }
+            }
+            openPanel(...parts);
+        }
+
         async function checkIncomingHash() {
+            await checkSharedFile();
             const hash = window.location.hash || '';
             if (!hash || hash.length < 2) return;
             try {
-                if (hash.startsWith('#data=')) {
+                if (hash.startsWith('#request=')) {
+                    answerRequest(JSON.parse(decodeURIComponent(hash.slice(9))));
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                } else if (hash.startsWith('#data=')) {
                     const incoming = JSON.parse(decodeURIComponent(hash.slice(6)));
-                    if (incoming && incoming.orderId) { await putOrder(incoming); await fetchAllOrders(); renderFilterChips(); renderOrdersList(); openOrder(incoming.orderId); showToast(`تم استلام الطلب ${incoming.orderId} ✅`); }
+                    if (incoming && incoming.orderId) { await receivePacket(incoming); await fetchAllOrders(); renderFilterChips(); renderOrdersList(); openOrder(incoming.orderId); showToast(`تم استلام الطلب ${incoming.orderId} ✅`); }
                     history.replaceState(null, '', window.location.pathname + window.location.search);
                 } else if (hash.startsWith('#lists=')) {
                     const payload = JSON.parse(decodeURIComponent(hash.slice(7)));

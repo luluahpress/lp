@@ -2,7 +2,7 @@
   "name": "luluahpress — نظام إدارة لؤلؤة الطباعة",
   "short_name": "لؤلؤة LP",
   "description": "نظام إدارة المستندات والطباعة لشركة لؤلؤة الطباعة — يعمل محلياً وبدون إنترنت",
-  "start_url": "./index.html",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0a364c",
   "theme_color": "#0a364c",
@@ -11,16 +11,31 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='26' fill='%230a364c'/%3E%3Cpath d='M 18 52 A 43 43 0 0 1 52 18' fill='none' stroke='%2300a0dc' stroke-width='7'/%3E%3Cpath d='M 68 18 A 43 43 0 0 1 102 52' fill='none' stroke='%23e6007e' stroke-width='7'/%3E%3Cpath d='M 102 68 A 43 43 0 0 1 68 102' fill='none' stroke='%23ffffff' stroke-width='7'/%3E%3Cpath d='M 52 102 A 43 43 0 0 1 18 68' fill='none' stroke='%23fff200' stroke-width='7'/%3E%3Ccircle cx='60' cy='60' r='26' fill='%23f7f4f6'/%3E%3C/svg%3E",
+      "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png"
     },
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='26' fill='%230a364c'/%3E%3Cpath d='M 18 52 A 43 43 0 0 1 52 18' fill='none' stroke='%2300a0dc' stroke-width='7'/%3E%3Cpath d='M 68 18 A 43 43 0 0 1 102 52' fill='none' stroke='%23e6007e' stroke-width='7'/%3E%3Cpath d='M 102 68 A 43 43 0 0 1 68 102' fill='none' stroke='%23ffffff' stroke-width='7'/%3E%3Cpath d='M 52 102 A 43 43 0 0 1 18 68' fill='none' stroke='%23fff200' stroke-width='7'/%3E%3Ccircle cx='60' cy='60' r='26' fill='%23f7f4f6'/%3E%3C/svg%3E",
+      "src": "icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png"
     }
-  ]
+  ],
+  "scope": "./",
+  "share_target": {
+    "action": "./receive",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "file",
+          "accept": [
+            "text/plain",
+            ".txt"
+          ]
+        }
+      ]
+    }
+  }
 }
