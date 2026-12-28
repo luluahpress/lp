@@ -1,22 +1,44 @@
-const CACHE = 'luluah2-v2';
-const FILES = ['./','index.html','core.js','workflow.js','exchange.js','app.js','admin.js','manifest.json','icon-192.png','icon-512.png'];
-// Cache names are prefixed: the old app shares this origin, so other caches are left alone.
-self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (url.origin !== location.origin) return;
-  if (e.request.method === 'POST' && url.pathname.endsWith('/receive')) {
-    return e.respondWith((async () => {
-      const file = (await e.request.formData()).get('file');
-      if (file) await (await caches.open('luluah2-inbox')).put('file', new Response(await file.text()));
-      return Response.redirect('./',303);
-    })());
-  }
-  if (e.request.method !== 'GET') return;
-  // Network first, so updates appear; cache when offline.
-  e.respondWith(fetch(e.request).then(res => {
-    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-    return res;
-  }).catch(() => caches.match(e.request, {ignoreSearch:true})));
+const CACHE_NAME = 'luluah-lp-v3';
+
+// الملفات الأساسية التي تُحفظ محلياً على الجوال عند أول زيارة
+const CORE_ASSETS = [
+    './',
+    './index.html',
+    './preview.png'
+];
+
+// عند التثبيت: حفظ الملفات الأساسية فوراً
+self.addEventListener('install', event => {
+    event.waitUntil(
+        caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_ASSETS))
+    );
+    self.skipWaiting();
+});
+
+// عند التفعيل: حذف أي نسخ كاش قديمة
+self.addEventListener('activate', event => {
+    event.waitUntil(
+        caches.keys().then(keys =>
+            Promise.all(keys.filter(k => k.startsWith('luluah-lp-') && k !== CACHE_NAME).map(k => caches.delete(k)))
+        )
+    );
+    self.clients.claim();
+});
+
+// عند أي طلب: جرّب الشبكة أولاً (لأخذ آخر تحديث إن وُجد)، وإن لم يوجد إنترنت افتح النسخة المحفوظة
+self.addEventListener('fetch', event => {
+    if (event.request.method !== 'GET') return;
+
+    event.respondWith(
+        fetch(event.request)
+            .then(response => {
+                // حفظ نسخة محدثة من الملف في ذاكرة الجوال
+                if (response && response.status === 200) {
+                    const copy = response.clone();
+                    caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+                }
+                return response;
+            })
+            .catch(() => caches.match(event.request).then(res => res || caches.match('./index.html')))
+    );
 });
