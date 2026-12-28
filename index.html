@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<title>لؤلؤة 2</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:auto;max-width:40rem;padding:.75rem;color:#132b33}
+ nav{display:flex;gap:.5rem} nav button{flex:1}
+ button,input,select{font:inherit;padding:.55rem;border:1px solid #9bb;border-radius:6px;background:#fff}
+ button.main{background:#006b8f;color:#fff;border:0}
+ label{display:block;margin:.5rem 0} label input,label select{width:100%;box-sizing:border-box}
+ .row{display:flex;gap:.5rem;align-items:end} .row>label{flex:1}
+ .card{display:block;width:100%;text-align:start;margin:.5rem 0}
+ fieldset{border:1px solid #cdd;margin:.5rem 0} dialog{width:min(90%,24rem);border:1px solid #9bb}
+ .warn{color:#a40}
+ nav{flex-wrap:wrap} table{width:100%;border-collapse:collapse;margin:.5rem 0} td{border:1px solid #bcd;padding:.3rem}
+ @media print{nav,.noprint{display:none}}
+</style>
+</head>
+<body>
+<nav><button data-view="orders">الطلبات</button><button data-view="customers">العملاء</button><button data-view="services">الخدمات</button><button data-view="staff">الموظفون</button><button data-view="more">المزيد</button></nav>
+<main id="main"></main>
+<script src="core.js"></script>
+<script src="workflow.js"></script>
+<script src="exchange.js"></script>
+<script src="admin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
