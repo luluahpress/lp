@@ -149,16 +149,6 @@
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">حالة الطلب</label>
                         <select id="ord-status" onchange="onOrderFieldChange('status', this.value)" class="w-full text-xs font-bold border border-slate-300 rounded-xl px-3 py-2.5 bg-white"></select>
                     </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">القسم الحالي</label>
-                        <select id="ord-dept" onchange="onOrderFieldChange('department', this.value)" class="w-full text-xs font-bold border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
-                            <option value="المبيعات">المبيعات</option>
-                            <option value="التصميم">التصميم</option>
-                            <option value="الطباعة والإنتاج">الطباعة والإنتاج</option>
-                            <option value="الشحن والتسليم">الشحن والتسليم</option>
-                            <option value="المحاسبة">المحاسبة</option>
-                        </select>
-                    </div>
                     <div><label class="block text-[11px] font-bold text-slate-600 mb-1">المطلوب الآن</label><input data-extra="required" type="text" onchange="onOrderFieldChange('required', this.value)" placeholder="مثال: إضافة الشعار على الكيس" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ التسليم المتوقع</label>
@@ -700,6 +690,10 @@
             cancelled: { label: 'ملغي', color: 'bg-rose-100 text-rose-800 border-rose-200' }
         };
 
+        // The department follows from the status; there is no separate field to contradict it.
+        const STATUS_DEPT = { design: 'التصميم', in_production: 'الطباعة والإنتاج', ready_dispatch: 'الشحن والتسليم', shipped: 'الشحن والتسليم' };
+        const deptOf = o => STATUS_DEPT[o.status] || 'المبيعات';
+
         let db = null;
         let ordersCache = [];
         let customersCache = [];
@@ -1232,7 +1226,7 @@
                     </div>
                     <div class="text-sm font-extrabold text-slate-800">${o.customer || 'عميل غير محدد'}</div>
                     <div class="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>${(o.items||[]).filter(i=>!i.deleted).length} بنود · ${o.department||'المبيعات'}</span>
+                        <span>${(o.items||[]).filter(i=>!i.deleted).length} بنود · ${deptOf(o)}</span>
                         <strong class="text-emerald-700">${formatMoney(tot.grand)} ر.س</strong>
                     </div>
                     <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
@@ -1247,7 +1241,7 @@
             const now = Date.now(), d = new Date(now);
             const code = `${String(d.getFullYear()).slice(2)}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
             currentOrder = {
-                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', department: 'المبيعات', dueDate: '',
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', dueDate: '',
                 customer: '', customerPhone: '', customerTaxNo: '', vatInclusive: false,
                 discount: 0, shippingFee: 0, terms: getCompanyInfo().defaultTerms || '',
                 shipping: { city: '', address: '', carrier: '', trackingNo: '' },
@@ -1266,7 +1260,7 @@
                 id: uid('OR'), orderId: `ORD-${code}`, status: 'new', required: '',
                 items: (source.items || []).filter(i => !i.deleted).map(it => ({ ...JSON.parse(JSON.stringify(it)), id: uid('IT'), deleted: false, updatedAt: now })),
                 printFiles: [],
-                notes: [{ id: uid('NT'), text: `[نسخة جديدة] تم إنشاء هذا الطلب كنسخة من الطلب ${source.orderId}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: source.department || 'المبيعات', at: now }],
+                notes: [{ id: uid('NT'), text: `[نسخة جديدة] تم إنشاء هذا الطلب كنسخة من الطلب ${source.orderId}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(source), at: now }],
                 createdAt: now, updatedAt: now
             };
             await saveCurrentOrder(false);
@@ -1289,7 +1283,6 @@
                 if (!statusSel.options.length) statusSel.innerHTML = Object.entries(ORDER_STATUSES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
                 statusSel.value = currentOrder.status || 'new';
             }
-            if (el('ord-dept')) el('ord-dept').value = currentOrder.department || 'المبيعات';
             if (el('ord-due-date')) el('ord-due-date').value = currentOrder.dueDate || '';
             document.querySelectorAll('[data-extra]').forEach(f => {
                 const v = currentOrder[f.dataset.extra];
@@ -1568,7 +1561,7 @@
             if (!text) return;
             const s = getStaffProfile();
             currentOrder.notes = currentOrder.notes || [];
-            currentOrder.notes.unshift({ id: uid('NT'), text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: currentOrder.department || '', at: Date.now() });
+            currentOrder.notes.unshift({ id: uid('NT'), text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
             currentOrder.updatedAt = Date.now(); inp.value = '';
             renderOrderNotes(); scheduleAutoSave(true);
         }
@@ -1645,7 +1638,7 @@
                 const newLabel = ORDER_STATUSES[value]?.label || value || 'غير محدد';
                 const s = getStaffProfile();
                 currentOrder.notes = currentOrder.notes || [];
-                currentOrder.notes.unshift({ id: uid('NT'), text: `[تغيير حالة الطلب] من "${oldLabel}" إلى "${newLabel}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: currentOrder.department || '', at: Date.now() });
+                currentOrder.notes.unshift({ id: uid('NT'), text: `[تغيير حالة الطلب] من "${oldLabel}" إلى "${newLabel}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
                 renderOrderNotes(); scheduleAutoSave(true); return;
             }
             scheduleAutoSave();
@@ -2085,7 +2078,7 @@
                     </div>
                     <div class="grid grid-cols-2 gap-4 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs">
                         <div><div class="text-slate-500 font-bold">بيانات العميل</div><div class="font-extrabold text-sm text-[#0a364c] mt-0.5">${order.customer || 'عميل غير محدد'}</div>${order.customerPhone ? `<div>جوال: ${order.customerPhone}</div>` : ''}${order.customerTaxNo ? `<div>الرقم الضريبي: ${order.customerTaxNo}</div>` : ''}</div>
-                        <div><div class="text-slate-500 font-bold">التسليم والشحن</div><div>القسم: ${order.department || 'المبيعات'}</div>${order.shipping?.city ? `<div>المدينة: ${order.shipping.city} ${order.shipping.address ? '— ' + order.shipping.address : ''}</div>` : ''}${order.shipping?.carrier ? `<div>الشحن: ${order.shipping.carrier} ${order.shipping.trackingNo ? '(' + order.shipping.trackingNo + ')' : ''}</div>` : ''}</div>
+                        <div><div class="text-slate-500 font-bold">التسليم والشحن</div><div>القسم: ${deptOf(order)}</div>${order.shipping?.city ? `<div>المدينة: ${order.shipping.city} ${order.shipping.address ? '— ' + order.shipping.address : ''}</div>` : ''}${order.shipping?.carrier ? `<div>الشحن: ${order.shipping.carrier} ${order.shipping.trackingNo ? '(' + order.shipping.trackingNo + ')' : ''}</div>` : ''}</div>
                     </div>
                     <table class="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
                         <thead class="bg-[#0a364c] text-white"><tr><th class="py-2 px-2 w-10">#</th><th class="py-2 px-2 text-right">وصف البند</th><th class="py-2 px-2 w-20">الكمية</th><th class="py-2 px-2 w-20">الوحدة</th>${isFinancial ? `<th class="py-2 px-2 w-24">السعر</th><th class="py-2 px-2 w-28">الإجمالي</th>` : ''}</tr></thead>
@@ -2239,21 +2232,21 @@
 
         function openSendHtmlModal() {
             if (!currentOrder) return showToast('لا يوجد طلب مفتوح للتوجيه.');
-            el('send-html-dept').value = currentOrder.department || 'التصميم';
+            el('send-html-dept').value = deptOf(currentOrder);
             el('send-html-note').value = '';
             el('send-html-modal').classList.remove('hidden');
         }
         async function sendOrderHtmlPacket() {
             if (!currentOrder) return;
             const targetDept = el('send-html-dept').value || 'التصميم', noteText = (el('send-html-note').value || '').trim(), staff = getStaffProfile();
-            currentOrder.department = targetDept; currentOrder.notes = currentOrder.notes || [];
+            currentOrder.notes = currentOrder.notes || [];
             if (noteText) currentOrder.notes.unshift({ id: uid('NT'), text: `[توجيه إلى ${targetDept}] ${noteText}`, byName: staff.name || 'موظف', byPhone: staff.phone || '', dept: targetDept, at: Date.now() });
             currentOrder.updatedAt = Date.now();
             await saveCurrentOrder(false); renderOrderEditor();
             el('send-html-modal').classList.add('hidden');
             const tot = computeOrderTotals(currentOrder);
             const targetUrl = `${APP_BASE_URL}#data=${encodeURIComponent(JSON.stringify(await orderPacket(currentOrder)))}`;
-            const latestNote = (currentOrder.notes || [])[0];
+            const latestNote = [...(currentOrder.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0))[0];
             const latestNoteLine = latestNote?.text ? `\nآخر تحديث: ${latestNote.text}${latestNote.byName ? ` (${latestNote.byName})` : ''}` : '';
             const caption = `طلب رقم: ${currentOrder.orderId}\nالعميل: ${currentOrder.customer || '—'}\nالقسم المستهدف: ${targetDept}\nالإجمالي: ${formatMoney(tot.grand)} ر.س${latestNoteLine}`;
             const packetHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>توجيه طلب ${currentOrder.orderId}</title></head><body style="font-family:Cairo,sans-serif;text-align:center;padding:40px;background:#f8fafc;color:#0a364c;"><h2>جاري فتح الطلب ${currentOrder.orderId}...</h2><p>إذا لم يتم التحويل تلقائياً اضغط الزر أدناه:</p><a href="${targetUrl}" style="display:inline-block;padding:12px 24px;background:#00a0dc;color:#fff;text-decoration:none;border-radius:12px;font-weight:bold;">فتح الطلب في النظام</a><script>window.location.replace(${JSON.stringify(targetUrl)});<\/script></body></html>`;
@@ -2442,7 +2435,7 @@
         function taskRows(o) {
             const note = [...(o.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0))[0];
             return [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', ORDER_STATUSES[o.status]?.label || o.status || '—'],
-                ['القسم', o.department || '—'], ['المطلوب', o.required || '—'],
+                ['القسم', deptOf(o)], ['المطلوب', o.required || '—'],
                 ['آخر تحديث', note ? `${note.text}${note.byName ? ` (${note.byName})` : ''}` : '—']];
         }
         async function shareOrderUpdate() {
@@ -2471,7 +2464,7 @@
             const note = async text => {
                 const s = getStaffProfile();
                 currentOrder = clone((await txAll('orders')).find(o => o.id === order.id));
-                (currentOrder.notes = currentOrder.notes || []).unshift({ id: uid('NT'), text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: currentOrder.department || '', at: Date.now() });
+                (currentOrder.notes = currentOrder.notes || []).unshift({ id: uid('NT'), text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
                 await saveCurrentOrder(false); renderOrderEditor(); showToast('تم التسجيل'); showTask(order.id);
             };
             openPanel(...taskRows(order).map(([k, v]) => make('div', {}, make('div', { className: 'text-slate-500', textContent: k }), make('div', { className: 'font-black text-sm', textContent: v }))),
