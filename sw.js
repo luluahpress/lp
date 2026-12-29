@@ -1,4 +1,4 @@
-const CACHE_NAME = 'luluah-lp-v17';
+const CACHE_NAME = 'luluah-lp-v20';
 
 // الملفات الأساسية التي تُحفظ محلياً على الجوال عند أول زيارة
 const CORE_ASSETS = [
