@@ -1559,7 +1559,12 @@
             const it = currentOrder?.items?.[idx], c = catalogCache.find(x => x.id === id);
             if (!it) return;
             it.catalogId = c ? c.id : '';
-            if (c) Object.assign(it, { desc: c.desc, unit: c.unit || 'حبة', unitPrice: catalogPrice(c, Number(it.qty) || 0), image: c.image || '' });
+            if (c) {
+                // Start at the smallest quantity saved for the item, so its button shows as selected.
+                const least = Math.min(...(c.tiers || []).map(t => Number(t.qty)).filter(q => q > 0));
+                if (Number.isFinite(least)) it.qty = least;
+                Object.assign(it, { desc: c.desc, unit: c.unit || 'حبة', unitPrice: catalogPrice(c, Number(it.qty) || 0), image: c.image || '' });
+            }
             it.updatedAt = currentOrder.updatedAt = Date.now();
             renderOrderItems(); updateTotalsUI(); scheduleAutoSave(true);
         }
