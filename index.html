@@ -558,6 +558,11 @@
         <div class="max-w-4xl w-full mx-auto bg-white rounded-2xl p-3 mb-3 flex flex-wrap items-center justify-between gap-2 shadow-xl shrink-0">
             <div class="text-sm font-extrabold text-[#0a364c]" id="doc-preview-title">معاينة السند</div>
             <div class="flex flex-wrap gap-1.5">
+                <div id="doc-image-zoom" class="hidden items-center gap-1 border border-slate-200 rounded-xl px-2">
+                    <button type="button" onclick="zoomDocImages(-1)" title="تصغير صور البنود" aria-label="تصغير صور البنود" class="text-lg font-bold text-[#0a364c] px-2">−</button>
+                    <span class="text-[11px] font-bold text-slate-600">الصور</span>
+                    <button type="button" onclick="zoomDocImages(1)" title="تكبير صور البنود" aria-label="تكبير صور البنود" class="text-lg font-bold text-[#0a364c] px-2">+</button>
+                </div>
                 <button type="button" onclick="shareDocViaWhatsApp()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">إرسال صورة للواتساب</button>
                 <button type="button" onclick="shareDocPdfViaWhatsApp()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">إرسال PDF للواتساب</button>
                 <button type="button" onclick="downloadDocAsImage()" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl">حفظ كصورة</button>
@@ -2149,6 +2154,18 @@
         }
         window.addEventListener('resize', fitDocPaperToViewport);
 
+        const DOC_IMAGE_SIZES = [40, 60, 80, 110, 150, 200];
+        let docImageSize = 40, docType = '';
+        try { docImageSize = Number(localStorage.getItem('luluah-lp-doc-image')) || 40; } catch {}
+        function zoomDocImages(step) {
+            const i = Math.max(0, DOC_IMAGE_SIZES.indexOf(docImageSize)), box = el('doc-show-item-images');
+            // Pressing a button while the pictures are hidden shows them first.
+            if (box && !box.checked) { box.checked = true; return openDocPreview(docType); }
+            docImageSize = DOC_IMAGE_SIZES[Math.min(DOC_IMAGE_SIZES.length - 1, Math.max(0, i + step))];
+            try { localStorage.setItem('luluah-lp-doc-image', docImageSize); } catch {}
+            el('doc-render-area').querySelectorAll('.doc-item-img').forEach(img => img.style.width = `${docImageSize}px`);
+        }
+
         function openDocPreview(type) {
             if (!currentOrder) return showToast('لا يوجد طلب مفتوح للمعاينة.');
             const order = safe(currentOrder);
@@ -2159,13 +2176,17 @@
             currentDocTitle = `${title}-${order.orderId}`;
             el('doc-preview-title').textContent = `${title} — ${order.orderId}`;
             const showImages = !!el('doc-show-item-images')?.checked;
+            docType = type;
+            const hasImages = (order.items || []).some(it => !it.deleted && it.image);
+            el('doc-image-zoom').classList.toggle('hidden', !hasImages);
+            el('doc-image-zoom').classList.toggle('flex', hasImages);
             const tot = computeOrderTotals(order);
             const activeItems = (order.items || []).filter(i => !i.deleted);
             const isFinancial = (type === 'quote' || type === 'invoice' || type === 'po');
             const rowsHtml = activeItems.map((it, i) => `
                 <tr class="border-b border-slate-200">
                     <td class="py-2 px-2 text-center">${i + 1}</td>
-                    <td class="py-2 px-2"><div class="flex items-center gap-2">${showImages && it.image ? `<img src="${it.image}" class="w-10 h-10 object-cover rounded border border-slate-200">` : ''}<span class="font-bold text-slate-800 whitespace-pre-line">${it.desc || '—'}</span></div></td>
+                    <td class="py-2 px-2"><div class="flex items-center gap-2">${showImages && it.image ? `<img src="${it.image}" class="doc-item-img shrink-0 rounded border border-slate-200" style="width:${docImageSize}px;height:auto">` : ''}<span class="font-bold text-slate-800 whitespace-pre-line">${it.desc || '—'}</span></div></td>
                     <td class="py-2 px-2 text-center">${it.qty || 0}</td>
                     <td class="py-2 px-2 text-center">${it.unit || 'حبة'}</td>
                     ${isFinancial ? `<td class="py-2 px-2 text-center">${formatMoney(it.unitPrice || 0)}</td><td class="py-2 px-2 text-center font-bold">${formatMoney((Number(it.qty) || 0) * (Number(it.unitPrice) || 0))}</td>` : ''}
@@ -2318,7 +2339,8 @@
                 const { jsPDF } = window.jspdf;
                 const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
                 const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
-                pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pageW, Math.min((canvas.height * pageW) / canvas.width, pageH));
+                const k = Math.min(pageW / canvas.width, pageH / canvas.height), w = canvas.width * k;
+                pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pageW - w) / 2, 0, w, canvas.height * k);
                 const blob = pdf.output('blob'), file = new File([blob], `${currentDocTitle || 'document'}.pdf`, { type: 'application/pdf' });
                 if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ title: titleText, text: caption, files: [file] }); return; }
                 const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
