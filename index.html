@@ -136,6 +136,7 @@
                 </div>
                 <div class="flex flex-wrap gap-1.5 items-center">
                     <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl">✓ حفظ تلقائي</span>
+                    <button type="button" onclick="shareOrderUpdate()" title="مشاركة تحديث الطلب" aria-label="مشاركة تحديث الطلب" class="bg-emerald-600 text-white px-3 py-2 rounded-xl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>
                     <button type="button" onclick="duplicateOrder()" class="bg-slate-100 hover:bg-slate-200 text-[#0a364c] border border-slate-200 text-xs font-extrabold px-3 py-2 rounded-xl">📋 نسخة جديدة</button>
                     <button type="button" onclick="openSendHtmlModal()" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-extrabold px-3 py-2 rounded-xl">📨 توجيه عبر واتساب</button>
                 </div>
@@ -158,6 +159,7 @@
                             <option value="المحاسبة">المحاسبة</option>
                         </select>
                     </div>
+                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">المطلوب الآن</label><input data-extra="required" type="text" onchange="onOrderFieldChange('required', this.value)" placeholder="مثال: إضافة الشعار على الكيس" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ التسليم المتوقع</label>
                         <input id="ord-due-date" type="date" onchange="onOrderFieldChange('dueDate', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
@@ -234,6 +236,12 @@
                 <div class="flex items-center justify-between">
                     <h3 class="text-sm font-extrabold text-[#0a364c]">🖨️ ملفات الطباعة وروابط السحابة</h3>
                     <button type="button" onclick="addPrintFile()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">+ إضافة ملف / رابط</button>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="copyFileName()" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">نسخ اسم الملف</button>
+                    <button type="button" onclick="openDrive()" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">فتح Drive</button>
+                    <button type="button" onclick="pasteLink()" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">لصق الرابط</button>
+                    <button type="button" onclick="setDriveFolder()" class="text-slate-400 text-xs font-bold px-1">تغيير المجلد</button>
                 </div>
                 <div id="print-files-container" class="space-y-2"></div>
             </div>
@@ -578,7 +586,6 @@
             <div class="grid grid-cols-1 gap-2">
                 <button type="button" onclick="applyIncomingQuickLists('merge')" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-extrabold py-2.5 rounded-xl">دمج ذكي (إضافة الجديد وتحديث الأحدث)</button>
                 <button type="button" onclick="applyIncomingQuickLists('add_only')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl">إضافة الجديد فقط (بدون تعديل الحالي)</button>
-                <button type="button" onclick="applyIncomingQuickLists('replace')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold py-2.5 rounded-xl">استبدال كامل</button>
                 <button type="button" onclick="closeIncomingListsModal()" class="bg-slate-100 text-slate-600 text-xs font-bold py-2 rounded-xl">إلغاء</button>
             </div>
         </div>
@@ -722,6 +729,13 @@
         // Core Helper Functions
         const el = id => document.getElementById(id);
         const uid = (prefix = 'ID') => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        // Text from records is never treated as HTML.
+        const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+        const safe = v => typeof v === 'string' ? esc(v) : Array.isArray(v) ? v.map(safe)
+            : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, safe(x)])) : v;
+        // Ids from outside may not carry characters that could break out of the page.
+        const badIds = v => Array.isArray(v) ? v.some(badIds) : !!v && typeof v === 'object' && Object.entries(v).some(([k, x]) =>
+            (/^(id|mergedInto|aliases|removedFiles)$|Id$/.test(k) && [].concat(x).some(i => typeof i === 'string' && /["'<>&\\`]/.test(i))) || badIds(x));
         const formatMoney = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const formatTime = ts => {
             if (!ts) return '—';
@@ -980,10 +994,13 @@
             const now = hlc(), dates = { ...rec.fieldUpdatedAt };
             const next = { ...rec, canceled: true, ...changes };
             for (const k of ['canceled', ...Object.keys(changes)]) dates[k] = now;
-            return txPut(store, { ...next, fieldUpdatedAt: dates, updatedAt: now });
+            const r = await txPut(store, { ...next, fieldUpdatedAt: dates, updatedAt: now });
+            window.cloudQueue?.(rec.id, store);
+            return r;
         }
         // Every incoming record passes through here.
         async function receive(store, inc) {
+            if (badIds(inc)) return false;
             observeRecord(inc);
             const key = { customers: 'name', catalog: 'desc' }[store];
             const rows = await txAll(store), id = inc.id || (store === 'orders' ? inc.orderId : '');
@@ -1004,6 +1021,7 @@
             merged.id = keep;
             merged.aliases = [...new Set([...(old.aliases || []), ...(inc.aliases || []), drop])].filter(x => x !== keep);
             await txPut(store, merged);
+            window.cloudQueue?.(keep, store);
             const loser = rows.find(r => r.id === drop) || { ...inc, id: drop };
             return retire(store, loser, { mergedInto: keep });
         }
@@ -1013,6 +1031,7 @@
             // Orders: permanent deletion, only on the user's explicit request.
             await txPut('settings', { key: 'del:' + id });
             await txDel(store, id);
+            window.cloudQueue?.(id, 'del');
         }
 
         // Link by id; fill it from the name only when exactly one record matches.
@@ -1032,7 +1051,9 @@
             const old = (await txAll(store)).find(r => r.id === rec.id) || {};
             stampFields(rec, old, hlc());
             rec.updatedAt = Date.now();
-            return txPut(store, rec);
+            const r = await txPut(store, rec);
+            window.cloudQueue?.(rec.id, store);
+            return r;
         }
         async function stampOrder(o) {
             await linkOrder(o);
@@ -1200,7 +1221,8 @@
                 grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center text-xs text-slate-500 border border-slate-200">لا توجد طلبات مطابقة.</div>`;
                 return;
             }
-            grid.innerHTML = filtered.map(o => {
+            grid.innerHTML = filtered.map(raw => {
+                const o = safe(raw);
                 const st = ORDER_STATUSES[o.status] || ORDER_STATUSES.new;
                 const tot = computeOrderTotals(o);
                 return `<div onclick="openOrder('${o.orderId}')" class="cursor-pointer bg-white hover:border-[#00a0dc] rounded-2xl p-4 border border-slate-200 shadow-sm transition space-y-2 ${o.status==='cancelled'?'opacity-70':''}">
@@ -1241,7 +1263,7 @@
             const s = getStaffProfile();
             currentOrder = {
                 ...JSON.parse(JSON.stringify(source)),
-                id: uid('OR'), orderId: `ORD-${code}`, status: 'new',
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', required: '',
                 items: (source.items || []).filter(i => !i.deleted).map(it => ({ ...JSON.parse(JSON.stringify(it)), id: uid('IT'), deleted: false, updatedAt: now })),
                 printFiles: [],
                 notes: [{ id: uid('NT'), text: `[نسخة جديدة] تم إنشاء هذا الطلب كنسخة من الطلب ${source.orderId}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: source.department || 'المبيعات', at: now }],
@@ -1350,13 +1372,14 @@
                 wrap.innerHTML = `<div class="text-xs text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-dashed border-slate-300">لا توجد بنود بعد. اضغط «+ إضافة بند».</div>`;
                 return;
             }
-            wrap.innerHTML = (currentOrder.items || []).map((it, idx) => {
+            wrap.innerHTML = (currentOrder.items || []).map((raw, idx) => {
+                const it = safe(raw);
                 if (it.deleted) return '';
                 const rowTotal = (Number(it.qty) || 0) * (Number(it.unitPrice) || 0);
                 return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                     <select onchange="applyCatalogItem(${idx}, this.value)" class="w-full text-xs font-bold border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
                         <option value="">— اختر من قائمة البنود —</option>
-                        ${catalogCache.map(c => `<option value="${c.id}" ${sameId(c, it.catalogId) ? 'selected' : ''}>${String(c.desc || '').replace(/</g, '&lt;')} — ${formatMoney(c.unitPrice || 0)} / ${String(c.unit || 'حبة').replace(/</g, '&lt;')}</option>`).join('')}
+                        ${catalogCache.map(safe).map(c => `<option value="${c.id}" ${sameId(c, it.catalogId) ? 'selected' : ''}>${String(c.desc || '').replace(/</g, '&lt;')} — ${formatMoney(c.unitPrice || 0)} / ${String(c.unit || 'حبة').replace(/</g, '&lt;')}</option>`).join('')}
                     </select>
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                         <div class="sm:col-span-4">
@@ -1489,9 +1512,11 @@
             if (!wrap || !currentOrder) return;
             const files = currentOrder.printFiles || [];
             if (!files.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد ملفات أو روابط مرفقة.</div>`; return; }
-            wrap.innerHTML = files.map((f, i) => `
+            wrap.innerHTML = files.map(safe).map((f, i) => `
                 <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
-                    <span class="font-bold text-slate-700 truncate">${f.name || f.url || 'ملف'}</span>
+                    ${/^https?:\/\/[^\s"<>]+$/.test(f.url || '')
+                        ? `<a href="${f.url}" target="_blank" rel="noopener" class="font-bold text-sky-700 underline truncate">${String(f.name || f.url).replace(/</g, '&lt;')}</a>`
+                        : `<span class="font-bold text-slate-700 truncate">${String(f.name || f.url || 'ملف').replace(/</g, '&lt;')}</span>`}
                     <button type="button" onclick="(currentOrder.removedFiles=currentOrder.removedFiles||[]).push(currentOrder.printFiles[${i}].id);currentOrder.printFiles.splice(${i},1);renderPrintFiles();scheduleAutoSave(true)" class="text-rose-600 font-bold">×</button>
                 </div>`).join('');
         }
@@ -1502,6 +1527,40 @@
             currentOrder.printFiles = currentOrder.printFiles || [];
             currentOrder.printFiles.push({ id: uid('PF'), name: url, url, at: Date.now() });
             renderPrintFiles(); scheduleAutoSave(true);
+        }
+        function fileBaseName() {
+            return `${currentOrder.orderId} ${currentOrder.customer || ''}`.trim();
+        }
+        async function copyFileName() {
+            if (!currentOrder) return;
+            const name = fileBaseName();
+            try { await navigator.clipboard.writeText(name); showToast('تم نسخ: ' + name); }
+            catch { prompt('انسخ الاسم:', name); }
+        }
+        function setDriveFolder() {
+            const url = (prompt('رابط مجلد Drive:', localStorage.getItem('luluah-lp-drive') || '') || '').trim();
+            if (!url) return '';
+            if (!/^https:\/\/drive\.google\.com\//.test(url)) { showToast('هذا ليس رابط Drive.'); return ''; }
+            localStorage.setItem('luluah-lp-drive', url);
+            showToast('تم حفظ المجلد ✅');
+            return url;
+        }
+        function openDrive() {
+            const url = localStorage.getItem('luluah-lp-drive') || setDriveFolder();
+            if (url) window.open(url, '_blank', 'noopener');
+        }
+        async function pasteLink() {
+            if (!currentOrder) return;
+            const order = currentOrder;
+            const find = t => (String(t || '').match(/https?:\/\/[^\s"<>]+/) || [])[0];
+            let url;
+            try { url = find(await navigator.clipboard.readText()); } catch {}
+            if (!url) url = find(prompt('الصق الرابط هنا:'));
+            if (!url) return showToast('لا يوجد رابط.');
+            order.printFiles = order.printFiles || [];
+            if (order.printFiles.some(f => f.url === url)) return showToast('الرابط مضاف مسبقاً.');
+            order.printFiles.push({ id: uid('PF'), name: `${fileBaseName()} (${order.printFiles.length + 1})`, url, at: Date.now() });
+            renderPrintFiles(); scheduleAutoSave(true); showToast('تمت إضافة الرابط ✅');
         }
         function addOrderNote() {
             if (!currentOrder) return;
@@ -1525,7 +1584,7 @@
             const q = String(query || '').trim().toLowerCase();
             const matches = customersCache.filter(c => !q || (c.name || '').toLowerCase().includes(q) || (c.phone || '').includes(q)).slice(0, 12);
             if (!matches.length) { box.classList.add('hidden'); return; }
-            box.innerHTML = matches.map(c => {
+            box.innerHTML = matches.map(safe).map(c => {
                 const safeName = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `<button type="button" onclick="selectCustomerSuggest('${c.id}')" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2">
                     <span class="font-bold text-slate-800">${c.name || ''}</span>
@@ -1598,7 +1657,7 @@
             const names = [...new Set([...customersCache.map(c => c.name), ...ordersCache.map(o => o.customer)].filter(Boolean))];
             const matches = names.filter(n => !q || n.toLowerCase().includes(q)).slice(0, 12);
             if (!matches.length) { box.classList.add('hidden'); return; }
-            box.innerHTML = matches.map(n => `<button type="button" onclick="el('filter-customer-input').value='${n.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}';el('filter-customer-suggest').classList.add('hidden');renderOrdersList()" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 font-bold text-slate-800">${n}</button>`).join('');
+            box.innerHTML = matches.map(n => `<button type="button" data-v="${esc(n)}" onclick="el('filter-customer-input').value=this.dataset.v;el('filter-customer-suggest').classList.add('hidden');renderOrdersList()" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 font-bold text-slate-800">${esc(n)}</button>`).join('');
             box.classList.remove('hidden');
         }
         function openFilterItemSuggest(query = '') {
@@ -1608,7 +1667,7 @@
             const descs = [...new Set([...catalogCache.map(c => c.desc), ...ordersCache.flatMap(o => (o.items || []).filter(i => !i.deleted).map(i => i.desc))].filter(Boolean))];
             const matches = descs.filter(d => !q || d.toLowerCase().includes(q)).slice(0, 12);
             if (!matches.length) { box.classList.add('hidden'); return; }
-            box.innerHTML = matches.map(d => `<button type="button" onclick="el('filter-item-input').value='${d.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}';el('filter-item-suggest').classList.add('hidden');renderOrdersList()" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 font-bold text-slate-800">${d}</button>`).join('');
+            box.innerHTML = matches.map(d => `<button type="button" data-v="${esc(d)}" onclick="el('filter-item-input').value=this.dataset.v;el('filter-item-suggest').classList.add('hidden');renderOrdersList()" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 font-bold text-slate-800">${esc(d)}</button>`).join('');
             box.classList.remove('hidden');
         }
 
@@ -1617,7 +1676,7 @@
             if (!wrap) return;
             const list = getFilteredCustomers();
             if (!list.length) { wrap.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-6">لا يوجد عملاء مطابقون.</div>`; return; }
-            wrap.innerHTML = list.map(c => {
+            wrap.innerHTML = list.map(safe).map(c => {
                 const safe = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 text-xs">
                     <div class="font-extrabold text-[#0a364c] text-sm">${c.name || ''}</div>
@@ -1700,7 +1759,7 @@
                 wrap.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-6">لا توجد بنود مطابقة.</div>`;
                 return;
             }
-            wrap.innerHTML = list.map(it => {
+            wrap.innerHTML = list.map(safe).map(it => {
                 const safe = String(it.desc || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
                     <div class="flex items-start gap-2.5">
@@ -1798,9 +1857,9 @@
         function renderOrderNotes() {
             const wrap = el('order-notes-list');
             if (!wrap || !currentOrder) return;
-            const list = currentOrder.notes || [];
+            const list = [...(currentOrder.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0));
             if (!list.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد تحديثات مسجلة بعد.</div>`; return; }
-            wrap.innerHTML = list.map(n => `
+            wrap.innerHTML = list.map(safe).map(n => `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
                     <div class="font-bold text-slate-800">${n.text}</div>
                     <div class="text-[10px] text-slate-500 mt-1">${n.byName || 'موظف'}${n.byPhone ? ` (${n.byPhone})` : ''} — ${n.dept || ''} · ${formatTime(n.at)}</div>
@@ -1831,7 +1890,7 @@
             if (!ready.length) {
                 body.innerHTML = `<div class="text-center text-slate-500 py-6">لا توجد طلبات جاهزة للشحن أو مشحونة حالياً.</div>`;
             } else {
-                body.innerHTML = ready.map(o => `
+                body.innerHTML = ready.map(safe).map(o => `
                     <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <div class="font-extrabold text-[#0a364c]">${o.orderId} — ${o.customer || '—'}</div>
@@ -1912,15 +1971,11 @@
             if (!pendingIncomingQuickLists) return;
             const incCust = Array.isArray(pendingIncomingQuickLists.customers) ? pendingIncomingQuickLists.customers : [];
             const incCat = Array.isArray(pendingIncomingQuickLists.catalog) ? pendingIncomingQuickLists.catalog : [];
-            if (mode === 'replace') {
-                for (const c of customersCache) await removeRecord('customers', c.id);
-                for (const it of catalogCache) await removeRecord('catalog', it.id);
-            }
             for (const [store, key, rows] of [['customers', 'name', incCust], ['catalog', 'desc', incCat]]) {
                 for (const r of rows) {
                     if (!r?.[key]) continue;
                     if (mode === 'add_only' && (await txAll(store)).some(x => sameId(x, r.id) || norm(x[key]) === norm(r[key]))) continue;
-                    if (mode === 'replace') await txPut(store, r); else await receive(store, r);
+                    await receive(store, r);
                 }
             }
             await Promise.all([fetchCustomers(), fetchCatalog()]);
@@ -1995,15 +2050,16 @@
 
         function openDocPreview(type) {
             if (!currentOrder) return showToast('لا يوجد طلب مفتوح للمعاينة.');
+            const order = safe(currentOrder);
             const title = DOC_TITLES[type] || 'سند';
             const titleEn = DOC_TITLES_EN[type] || 'DOCUMENT';
             const s = getStaffProfile();
             const c = getCompanyInfo();
-            currentDocTitle = `${title}-${currentOrder.orderId}`;
-            el('doc-preview-title').textContent = `${title} — ${currentOrder.orderId}`;
+            currentDocTitle = `${title}-${order.orderId}`;
+            el('doc-preview-title').textContent = `${title} — ${order.orderId}`;
             const showImages = !!el('doc-show-item-images')?.checked;
-            const tot = computeOrderTotals(currentOrder);
-            const activeItems = (currentOrder.items || []).filter(i => !i.deleted);
+            const tot = computeOrderTotals(order);
+            const activeItems = (order.items || []).filter(i => !i.deleted);
             const isFinancial = (type === 'quote' || type === 'invoice' || type === 'po');
             const rowsHtml = activeItems.map((it, i) => `
                 <tr class="border-b border-slate-200">
@@ -2023,13 +2079,13 @@
                         </div>
                         <div class="text-left">
                             <div class="inline-block bg-[#0a364c] text-white text-sm font-extrabold px-4 py-1.5 rounded-lg">${title}<div class="text-[9px] font-bold text-sky-200 tracking-wider mt-0.5" dir="ltr">${titleEn}</div></div>
-                            <div class="text-xs font-bold text-slate-600 mt-1">رقم الطلب: ${currentOrder.orderId}</div>
-                            <div class="text-[11px] text-slate-500">التاريخ: ${formatTime(currentOrder.updatedAt)}</div>
+                            <div class="text-xs font-bold text-slate-600 mt-1">رقم الطلب: ${order.orderId}</div>
+                            <div class="text-[11px] text-slate-500">التاريخ: ${formatTime(order.updatedAt)}</div>
                         </div>
                     </div>
                     <div class="grid grid-cols-2 gap-4 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs">
-                        <div><div class="text-slate-500 font-bold">بيانات العميل</div><div class="font-extrabold text-sm text-[#0a364c] mt-0.5">${currentOrder.customer || 'عميل غير محدد'}</div>${currentOrder.customerPhone ? `<div>جوال: ${currentOrder.customerPhone}</div>` : ''}${currentOrder.customerTaxNo ? `<div>الرقم الضريبي: ${currentOrder.customerTaxNo}</div>` : ''}</div>
-                        <div><div class="text-slate-500 font-bold">التسليم والشحن</div><div>القسم: ${currentOrder.department || 'المبيعات'}</div>${currentOrder.shipping?.city ? `<div>المدينة: ${currentOrder.shipping.city} ${currentOrder.shipping.address ? '— ' + currentOrder.shipping.address : ''}</div>` : ''}${currentOrder.shipping?.carrier ? `<div>الشحن: ${currentOrder.shipping.carrier} ${currentOrder.shipping.trackingNo ? '(' + currentOrder.shipping.trackingNo + ')' : ''}</div>` : ''}</div>
+                        <div><div class="text-slate-500 font-bold">بيانات العميل</div><div class="font-extrabold text-sm text-[#0a364c] mt-0.5">${order.customer || 'عميل غير محدد'}</div>${order.customerPhone ? `<div>جوال: ${order.customerPhone}</div>` : ''}${order.customerTaxNo ? `<div>الرقم الضريبي: ${order.customerTaxNo}</div>` : ''}</div>
+                        <div><div class="text-slate-500 font-bold">التسليم والشحن</div><div>القسم: ${order.department || 'المبيعات'}</div>${order.shipping?.city ? `<div>المدينة: ${order.shipping.city} ${order.shipping.address ? '— ' + order.shipping.address : ''}</div>` : ''}${order.shipping?.carrier ? `<div>الشحن: ${order.shipping.carrier} ${order.shipping.trackingNo ? '(' + order.shipping.trackingNo + ')' : ''}</div>` : ''}</div>
                     </div>
                     <table class="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
                         <thead class="bg-[#0a364c] text-white"><tr><th class="py-2 px-2 w-10">#</th><th class="py-2 px-2 text-right">وصف البند</th><th class="py-2 px-2 w-20">الكمية</th><th class="py-2 px-2 w-20">الوحدة</th>${isFinancial ? `<th class="py-2 px-2 w-24">السعر</th><th class="py-2 px-2 w-28">الإجمالي</th>` : ''}</tr></thead>
@@ -2037,12 +2093,12 @@
                     </table>
                     ${isFinancial ? `<div class="flex justify-end"><div class="w-72 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1.5">
                         <div class="flex justify-between"><span>المجموع قبل الضريبة:</span><strong>${formatMoney(tot.sub)} ر.س</strong></div>
-                        ${Number(currentOrder.discount) > 0 ? `<div class="flex justify-between text-rose-700"><span>الخصم:</span><strong>- ${formatMoney(currentOrder.discount)} ر.س</strong></div>` : ''}
-                        ${Number(currentOrder.shippingFee) > 0 ? `<div class="flex justify-between"><span>رسوم الشحن:</span><strong>${formatMoney(currentOrder.shippingFee)} ر.س</strong></div>` : ''}
+                        ${Number(order.discount) > 0 ? `<div class="flex justify-between text-rose-700"><span>الخصم:</span><strong>- ${formatMoney(order.discount)} ر.س</strong></div>` : ''}
+                        ${Number(order.shippingFee) > 0 ? `<div class="flex justify-between"><span>رسوم الشحن:</span><strong>${formatMoney(order.shippingFee)} ر.س</strong></div>` : ''}
                         <div class="flex justify-between"><span>ضريبة القيمة المضافة (15%):</span><strong>${formatMoney(tot.vat)} ر.س</strong></div>
                         <div class="flex justify-between text-sm text-[#0a364c] pt-1.5 border-t border-slate-300"><span>الصافي النهائي:</span><strong>${formatMoney(tot.grand)} ر.س</strong></div>
                     </div></div>` : ''}
-                    ${currentOrder.terms ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line"><strong>الشروط والملاحظات:</strong>\n${currentOrder.terms}</div>` : ''}
+                    ${order.terms ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line"><strong>الشروط والملاحظات:</strong>\n${order.terms}</div>` : ''}
                     <div class="grid grid-cols-2 gap-4 pt-2 text-xs">
                         <div class="border-t border-slate-300 pt-2"><span class="text-slate-500 font-bold">مسؤول المبيعات:</span> <strong class="text-[#0a364c]">${s.name || '—'}</strong></div>
                         <div class="border-t border-slate-300 pt-2"><span class="text-slate-500 font-bold">التوقيع / الاعتماد:</span></div>
@@ -2382,23 +2438,71 @@
             openPanel(...parts);
         }
 
+        // ---- Order update: a short message, a small page, and a screen that shows the task first ----
+        function taskRows(o) {
+            const note = [...(o.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0))[0];
+            return [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', ORDER_STATUSES[o.status]?.label || o.status || '—'],
+                ['القسم', o.department || '—'], ['المطلوب', o.required || '—'],
+                ['آخر تحديث', note ? `${note.text}${note.byName ? ` (${note.byName})` : ''}` : '—']];
+        }
+        async function shareOrderUpdate() {
+            if (!currentOrder) return;
+            clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
+            const url = `${APP_BASE_URL}#data=${encodeURIComponent(JSON.stringify({ ...await orderPacket(currentOrder), _task: true }))}`, rows = taskRows(currentOrder);
+            const text = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
+            const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(currentOrder.orderId)}</title></head><body style="font-family:sans-serif;margin:16px">${rows.map(([k, v]) => `<p><small style="color:#64748b">${k}</small><br><b>${esc(v)}</b></p>`).join('')}<p><a href="${esc(url)}" style="display:block;background:#0a364c;color:#fff;text-align:center;padding:14px;border-radius:12px;text-decoration:none">فتح الطلب</a></p></body></html>`;
+            const file = new File([html], `task-${currentOrder.orderId}.html`, { type: 'text/html' });
+            if (navigator.canShare?.({ files: [file] })) {
+                try { await navigator.share({ text, files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+            }
+            make('a', { href: URL.createObjectURL(file), download: file.name }).click();
+            showToast('تم تنزيل ملف التحديث، أرفقه في واتساب.');
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+        }
+        async function showTask(id, waiting) {
+            const order = (await txAll('orders')).find(o => sameId(o, id));
+            if (!order) {
+                // Not here yet: wait for the sync while this screen stays open.
+                if (waiting && !el('records-panel')) return;
+                if (!waiting) openPanel(make('p', { textContent: 'لم يصل هذا الطلب إلى جهازك بعد. تأكد من تسجيل الدخول للمزامنة، وسيظهر هنا عند وصوله.' }));
+                setTimeout(() => showTask(id, true), 2000);
+                return;
+            }
+            const note = async text => {
+                const s = getStaffProfile();
+                currentOrder = clone((await txAll('orders')).find(o => o.id === order.id));
+                (currentOrder.notes = currentOrder.notes || []).unshift({ id: uid('NT'), text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: currentOrder.department || '', at: Date.now() });
+                await saveCurrentOrder(false); renderOrderEditor(); showToast('تم التسجيل'); showTask(order.id);
+            };
+            openPanel(...taskRows(order).map(([k, v]) => make('div', {}, make('div', { className: 'text-slate-500', textContent: k }), make('div', { className: 'font-black text-sm', textContent: v }))),
+                make('div', { className: 'flex flex-wrap gap-2 pt-2' },
+                    uiButton('استلمت المهمة', () => note('استلمت المهمة')),
+                    uiButton('تم', () => note(`تم: ${order.required || 'المطلوب'}`)),
+                    uiButton('مشاركة التحديث', async () => { currentOrder = clone((await txAll('orders')).find(o => o.id === order.id)); renderOrderEditor(); await shareOrderUpdate(); }),
+                    uiButton('عرض الطلب كاملاً', () => { el('records-panel').remove(); openOrder(order.orderId); })));
+        }
+        window.addEventListener('hashchange', () => checkIncomingHash());
+
         async function checkIncomingHash() {
             await checkSharedFile();
             const hash = window.location.hash || '';
             if (!hash || hash.length < 2) return;
             try {
-                if (hash.startsWith('#request=')) {
+                if (hash.startsWith('#o=')) {
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                    await showTask(decodeURIComponent(hash.slice(3)));
+                } else if (hash.startsWith('#request=')) {
                     answerRequest(JSON.parse(decodeURIComponent(hash.slice(9))));
                     history.replaceState(null, '', window.location.pathname + window.location.search);
                 } else if (hash.startsWith('#data=')) {
                     const incoming = JSON.parse(decodeURIComponent(hash.slice(6)));
-                    if (incoming && incoming.orderId) { await receivePacket(incoming); await fetchAllOrders(); renderFilterChips(); renderOrdersList(); openOrder(incoming.orderId); showToast(`تم استلام الطلب ${incoming.orderId} ✅`); }
+                    if (incoming && incoming.orderId && !badIds(incoming) && confirm(`استيراد الطلب ${incoming.orderId} من الرابط؟`)) { const { _task, ...packet } = incoming; await receivePacket(packet); await fetchAllOrders(); renderFilterChips(); renderOrdersList(); openOrder(incoming.orderId); showToast(`تم استلام الطلب ${incoming.orderId} ✅`); if (_task) await showTask(packet.id); }
                     history.replaceState(null, '', window.location.pathname + window.location.search);
                 } else if (hash.startsWith('#lists=')) {
                     const payload = JSON.parse(decodeURIComponent(hash.slice(7)));
                     if (payload && (Array.isArray(payload.customers) || Array.isArray(payload.catalog))) {
                         pendingIncomingQuickLists = payload;
-                        el('incoming-lists-body').innerHTML = `<div>عدد العملاء الواردين: <strong>${(payload.customers || []).length}</strong></div><div>عدد البنود الواردة: <strong>${(payload.catalog || []).length}</strong></div>`;
+                        el('incoming-lists-body').innerHTML = `<div>عدد العملاء الواردين: <strong>${[].concat(payload.customers || []).length}</strong></div><div>عدد البنود الواردة: <strong>${[].concat(payload.catalog || []).length}</strong></div>`;
                         el('incoming-lists-modal')?.classList.remove('hidden');
                     }
                     history.replaceState(null, '', window.location.pathname + window.location.search);

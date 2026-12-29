@@ -1,4 +1,4 @@
-// Cloud relay (step 1): sign in, upload saved orders, merge orders from other devices.
+// Cloud relay: sign in, upload every change, merge changes from other devices.
 (() => {
     const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
     const CONFIG = {
@@ -23,10 +23,20 @@
         for (const c of text.replace(/"updatedAt":\d+,?/g, '')) h = (h * 31 + c.codePointAt(0)) | 0;
         return h + ':' + text.length;
     }
-    async function packetOf(id) {
-        const order = (await txAll('orders')).find(o => sameId(o, id));
-        return order ? JSON.stringify(await orderPacket(order)) : null;
+    // A queued key is an order id, or "customers|id", "catalog|id", "del|id".
+    async function packetOf(key) {
+        const [kind, id] = key.includes('|') ? key.split('|') : ['orders', key];
+        if (kind === 'del') return JSON.stringify({ _type: 'del', id });
+        if (kind === 'orders') {
+            const order = (await txAll('orders')).find(o => sameId(o, id));
+            return order ? JSON.stringify(await orderPacket(order)) : null;
+        }
+        const found = (await txAll(kind)).find(r => r.id === id);
+        if (!found) return null;
+        const { image, ...rec } = found;
+        return JSON.stringify({ _type: 'record', store: kind, rec });
     }
+    const keyOf = (id, kind) => !kind || kind === 'orders' ? id : `${kind}|${id}`;
     function status(text) { if (button) button.textContent = text; }
 
     async function flush() {
@@ -35,7 +45,7 @@
             const data = await packetOf(id);
             const mark = data && fingerprint(data);
             if (!data || sent[id] === mark) { pending.delete(id); savePending(); continue; }
-            if (data.length > 300000) { showToast('الطلب أكبر من أن يُرسل.'); pending.delete(id); savePending(); continue; }
+            if (data.length > 300000) { showToast('السجل أكبر من أن يُرسل.'); pending.delete(id); savePending(); continue; }
             sent[id] = mark; store('sent', sent);
             // Not awaited: offline, Firestore keeps the message and sends it later.
             fs.addDoc(fs.collection(database, 'messages'), { data, device, by: user.email, at: fs.serverTimestamp() })
@@ -43,13 +53,41 @@
                 .catch(e => { delete sent[id]; store('sent', sent); showToast('تعذر الإرسال: ' + e.code); });
         }
     }
-    window.cloudQueue = id => {
+    window.cloudQueue = (id, kind) => {
         if (!id) return;
-        pending.add(id); savePending();
+        pending.add(keyOf(id, kind)); savePending();
         clearTimeout(timer); timer = setTimeout(flush, 3000);
     };
 
+    async function settle(key) {
+        if (pending.has(key)) return;
+        const data = await packetOf(key);
+        if (data) { sent[key] = fingerprint(data); store('sent', sent); }
+    }
+    function redraw() { renderFilterChips(); renderOrdersList(); renderCustomersTab(); renderCatalogTab(); }
+    // Once per phone: offer everything already stored, so nothing entered earlier is left behind.
+    async function backfill() {
+        if (load('backfill', false)) return;
+        for (const kind of ['customers', 'catalog', 'orders']) for (const r of await txAll(kind)) pending.add(keyOf(r.id, kind));
+        for (const x of await txAll('settings')) if (x.key.startsWith('del:')) pending.add(keyOf(x.key.slice(4), 'del'));
+        savePending(); store('backfill', true);
+    }
+
     async function apply(packet) {
+        if (packet._type === 'record') {
+            if (!['customers', 'catalog'].includes(packet.store) || !packet.rec) return;
+            await receive(packet.store, packet.rec);
+            await Promise.all([fetchCustomers(), fetchCatalog()]);
+            await settle(keyOf(packet.rec.id, packet.store));
+            return redraw();
+        }
+        if (packet._type === 'del') {
+            if (badIds(packet)) return;
+            await txPut('settings', { key: 'del:' + packet.id }); await txDel('orders', packet.id);
+            if (currentOrder?.id === packet.id) { clearTimeout(autoSaveTimer); currentOrder = null; switchMainTab('orders'); }
+            await fetchAllOrders();
+            return redraw();
+        }
         // Save what is on screen first, so typing is not lost or overwritten.
         const open = currentOrder && sameId(currentOrder, packet.id);
         if (open) {
@@ -62,8 +100,8 @@
         await fetchAllOrders();
         const order = ordersCache.find(o => sameId(o, packet.id));
         if (order && open) { currentOrder = order; renderOrderEditor(); }
-        if (order && !pending.has(order.id)) { sent[order.id] = fingerprint(await packetOf(order.id)); store('sent', sent); }
-        renderFilterChips(); renderOrdersList(); renderCustomersTab(); renderCatalogTab();
+        if (order) await settle(order.id);
+        redraw();
     }
 
     function listen() {
@@ -78,7 +116,7 @@
                     if (failed) return;
                     await apply(JSON.parse(m.data));
                     store('cursor', m.at.toMillis());
-                }).catch(e => { failed = true; console.error(e); showToast('تعذر دمج طلب وارد.'); });
+                }).catch(e => { failed = true; console.error(e); showToast('تعذر دمج تحديث وارد.'); });
             }
         }, e => status(e.code === 'permission-denied' ? 'هذا الحساب غير مصرح له' : 'خطأ في المزامنة: ' + e.code));
     }
@@ -97,7 +135,7 @@
             au.onAuthStateChanged(auth, u => {
                 user = u; stop?.(); stop = null;
                 status(u ? `متصل: ${u.email} (اضغط للخروج)` : 'تسجيل الدخول للمزامنة');
-                if (u) { listen(); flush(); }
+                if (u) { listen(); backfill().then(flush); }
             });
             button.onclick = async () => {
                 try {
