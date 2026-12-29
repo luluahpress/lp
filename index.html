@@ -911,7 +911,7 @@
         async function fetchAllOrders() { ordersCache = (await txAll('orders')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); }
         async function fetchCustomers() { customersCache = (await txAll('customers')).filter(r => !r.canceled).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar')); }
         async function fetchCatalog() { catalogCache = (await txAll('catalog')).filter(r => !r.canceled).sort((a, b) => (a.desc || '').localeCompare(b.desc || '', 'ar')); }
-        const putOrder = o => txPut('orders', o);
+        const putOrder = o => txPut('orders', o).then(r => { window.cloudQueue?.(o.id); return r; });
         // Field dates: compare with the saved copy and date every changed field.
         const getStoredOrder = id => new Promise((ok, no) => {
             const r = db.transaction('orders').objectStore('orders').get(id || '');
@@ -928,6 +928,21 @@
         const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
         const sameId = (r, id) => !!id && (r.id === id || (r.aliases || []).includes(id));
         const clone = v => JSON.parse(JSON.stringify(v));
+        // Hybrid logical clock: never behind the phone's time or any date already seen.
+        let clockLast = Number(localStorage.getItem('luluah-lp-clock')) || 0;
+        function observe(t) {
+            // Dates more than a day ahead are a wrong phone clock and are not adopted.
+            if (t > clockLast && t < Date.now() + 86400000) localStorage.setItem('luluah-lp-clock', clockLast = t);
+        }
+        function hlc() {
+            const t = Math.max(Date.now(), clockLast + 1);
+            localStorage.setItem('luluah-lp-clock', clockLast = t);
+            return t;
+        }
+        function observeRecord(rec) {
+            Object.values(rec.fieldUpdatedAt || {}).forEach(observe);
+            (rec.items || []).forEach(observeRecord);
+        }
 
         // Field-level merge: for each field the later date wins.
         function mergeRec(local, inc) {
@@ -962,13 +977,14 @@
         }
         // A retired record stays in the database with its id and state.
         async function retire(store, rec, changes) {
-            const now = Date.now(), dates = { ...rec.fieldUpdatedAt };
+            const now = hlc(), dates = { ...rec.fieldUpdatedAt };
             const next = { ...rec, canceled: true, ...changes };
             for (const k of ['canceled', ...Object.keys(changes)]) dates[k] = now;
             return txPut(store, { ...next, fieldUpdatedAt: dates, updatedAt: now });
         }
         // Every incoming record passes through here.
         async function receive(store, inc) {
+            observeRecord(inc);
             const key = { customers: 'name', catalog: 'desc' }[store];
             const rows = await txAll(store), id = inc.id || (store === 'orders' ? inc.orderId : '');
             if ((await txAll('settings')).some(x => x.key === 'del:' + id)) return false;
@@ -1014,13 +1030,13 @@
         // Save a customer or catalogue record with field dates.
         async function saveRow(store, rec) {
             const old = (await txAll(store)).find(r => r.id === rec.id) || {};
-            stampFields(rec, old, Date.now());
+            stampFields(rec, old, hlc());
             rec.updatedAt = Date.now();
             return txPut(store, rec);
         }
         async function stampOrder(o) {
             await linkOrder(o);
-            const old = await getStoredOrder(o.id), now = Date.now();
+            const old = await getStoredOrder(o.id), now = hlc();
             stampFields(o, old, now, ['items', 'notes', 'printFiles']);
             for (const it of o.items || []) stampFields(it, (old.items || []).find(x => x.id === it.id) || {}, now);
         }
@@ -1563,7 +1579,7 @@
             currentOrder[field] = value;
             if (field === 'customer') currentOrder.customerId = '';
             currentOrder.fieldUpdatedAt = currentOrder.fieldUpdatedAt || {};
-            currentOrder.fieldUpdatedAt[field] = Date.now();
+            currentOrder.fieldUpdatedAt[field] = hlc();
             currentOrder.updatedAt = Date.now();
             if (field === 'status' && prevValue !== value) {
                 const oldLabel = ORDER_STATUSES[prevValue]?.label || prevValue || 'غير محدد';
@@ -2400,5 +2416,6 @@
             }
         };
     </script>
+    <script src="cloud.js"></script>
 </body>
 </html>
