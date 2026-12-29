@@ -563,10 +563,8 @@
                     <span class="text-[11px] font-bold text-slate-600">الصور</span>
                     <button type="button" onclick="zoomDocImages(1)" title="تكبير صور البنود" aria-label="تكبير صور البنود" class="text-lg font-bold text-[#0a364c] px-2">+</button>
                 </div>
-                <button type="button" onclick="shareDocViaWhatsApp()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">إرسال صورة للواتساب</button>
-                <button type="button" onclick="shareDocPdfViaWhatsApp()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">إرسال PDF للواتساب</button>
-                <button type="button" onclick="downloadDocAsImage()" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl">حفظ كصورة</button>
-                <button type="button" onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl">طباعة</button>
+                <button type="button" onclick="shareDocViaWhatsApp()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">إرسال صورة</button>
+                <button type="button" onclick="shareDocPdfViaWhatsApp()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">إرسال PDF</button>
                 <button type="button" onclick="el('doc-preview-modal').classList.add('hidden')" class="bg-slate-100 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-xl">إغلاق</button>
             </div>
         </div>
@@ -2347,17 +2345,6 @@
                 setTimeout(() => URL.revokeObjectURL(a.href), 1500);
                 showToast('تم تنزيل ملف PDF، يرجى إرفاقه في واتساب.');
             } catch (err) { area.style.transform = prevT; if (err?.name === 'AbortError') return; showToast('تعذّر إنشاء ملف PDF.'); }
-        }
-        async function downloadDocAsImage() {
-            const area = el('doc-render-area');
-            if (!area || typeof html2canvas === 'undefined') return showToast('مكتبة حفظ الصورة غير متوفرة حالياً.');
-            const prevT = area.style.transform; area.style.transform = 'none';
-            try {
-                const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-                const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = `${currentDocTitle || 'document'}.png`; a.click();
-                showToast('تم حفظ السند كصورة ✅');
-            } catch { showToast('تعذّر حفظ الصورة.'); }
-            area.style.transform = prevT;
         }
 
         // A routed order carries the customer and catalogue records it uses, without images.
