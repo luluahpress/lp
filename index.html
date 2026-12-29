@@ -136,9 +136,8 @@
                 </div>
                 <div class="flex flex-wrap gap-1.5 items-center">
                     <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl">✓ حفظ تلقائي</span>
-                    <button type="button" onclick="shareOrderUpdate()" title="مشاركة تحديث الطلب" aria-label="مشاركة تحديث الطلب" class="bg-emerald-600 text-white px-3 py-2 rounded-xl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>
+                    <button type="button" onclick="openShare()" title="مشاركة الطلب" aria-label="مشاركة الطلب" class="bg-emerald-600 text-white px-3 py-2 rounded-xl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>
                     <button type="button" onclick="duplicateOrder()" class="bg-slate-100 hover:bg-slate-200 text-[#0a364c] border border-slate-200 text-xs font-extrabold px-3 py-2 rounded-xl">📋 نسخة جديدة</button>
-                    <button type="button" onclick="openSendHtmlModal()" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-extrabold px-3 py-2 rounded-xl">📨 توجيه عبر واتساب</button>
                 </div>
             </div>
 
@@ -149,7 +148,6 @@
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">حالة الطلب</label>
                         <select id="ord-status" onchange="onOrderFieldChange('status', this.value)" class="w-full text-xs font-bold border border-slate-300 rounded-xl px-3 py-2.5 bg-white"></select>
                     </div>
-                    <div><label class="block text-[11px] font-bold text-slate-600 mb-1">المطلوب الآن</label><input data-extra="required" type="text" onchange="onOrderFieldChange('required', this.value)" placeholder="مثال: إضافة الشعار على الكيس" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ التسليم المتوقع</label>
                         <input id="ord-due-date" type="date" onchange="onOrderFieldChange('dueDate', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
@@ -257,7 +255,8 @@
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <h3 class="text-sm font-extrabold text-[#0a364c]">💬 سجل التحديثات</h3>
                 <div class="flex gap-2">
-                    <input id="new-note-input" type="text" placeholder="أضف تحديثاً أو ملاحظة (سيُسجّل باسمك ورقم جوالك تلقائياً)..." class="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2.5" onkeydown="if(event.key==='Enter'){event.preventDefault();addOrderNote();}">
+                    <select id="new-note-to" aria-label="الجهة" class="text-xs font-bold border border-slate-300 rounded-xl px-2 bg-white"><option value="">ملاحظة</option><option value="المبيعات">إلى المبيعات</option><option value="التصميم">إلى التصميم</option><option value="الطباعة والإنتاج">إلى الإنتاج</option><option value="الشحن والتسليم">إلى الشحن</option><option value="المحاسبة">إلى المحاسبة</option></select>
+                    <input id="new-note-input" type="text" placeholder="التوجيه أو الملاحظة..." class="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2.5" onkeydown="if(event.key==='Enter'){event.preventDefault();addOrderNote();}">
                     <button type="button" onclick="addOrderNote()" class="bg-[#0a364c] hover:bg-slate-800 text-white text-xs font-bold px-4 py-2 rounded-xl">إضافة</button>
                 </div>
                 <div id="order-notes-list" class="space-y-2 max-h-60 overflow-y-auto"></div>
@@ -539,34 +538,7 @@
     </div>
 
     <!-- Send HTML Packet Modal -->
-    <div id="send-html-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
-            <div class="flex items-center justify-between">
-                <h3 class="text-base font-extrabold text-[#0a364c]">📨 توجيه الطلب عبر واتساب</h3>
-                <button type="button" onclick="el('send-html-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">×</button>
-            </div>
-            <div class="space-y-3">
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">القسم المستهدف</label>
-                    <select id="send-html-dept" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5 bg-white">
-                        <option value="التصميم">التصميم</option>
-                        <option value="الطباعة والإنتاج">الطباعة والإنتاج</option>
-                        <option value="الشحن والتسليم">الشحن والتسليم</option>
-                        <option value="المبيعات">المبيعات</option>
-                        <option value="المحاسبة">المحاسبة</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">رسالة التوجيه / الملاحظة</label>
-                    <textarea id="send-html-note" rows="3" placeholder="مثال: تم تجهيز ملفات الطباعة، يرجى المراجعة..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></textarea>
-                </div>
-            </div>
-            <div class="flex justify-end gap-2">
-                <button type="button" onclick="el('send-html-modal').classList.add('hidden')" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">إلغاء</button>
-                <button type="button" onclick="sendOrderHtmlPacket()" class="px-4 py-2 text-xs font-extrabold text-white bg-[#00a0dc] rounded-xl">إرسال عبر واتساب</button>
-            </div>
-        </div>
-    </div>
+    
 
     <!-- Incoming Quick Lists Modal -->
     <div id="incoming-lists-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
@@ -1257,7 +1229,7 @@
             const s = getStaffProfile();
             currentOrder = {
                 ...JSON.parse(JSON.stringify(source)),
-                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', required: '',
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new',
                 items: (source.items || []).filter(i => !i.deleted).map(it => ({ ...JSON.parse(JSON.stringify(it)), id: uid('IT'), deleted: false, updatedAt: now })),
                 printFiles: [],
                 notes: [{ id: uid('NT'), text: `[نسخة جديدة] تم إنشاء هذا الطلب كنسخة من الطلب ${source.orderId}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(source), at: now }],
@@ -1555,15 +1527,17 @@
             order.printFiles.push({ id: uid('PF'), name: `${fileBaseName()} (${order.printFiles.length + 1})`, url, at: Date.now() });
             renderPrintFiles(); scheduleAutoSave(true); showToast('تمت إضافة الرابط ✅');
         }
-        function addOrderNote() {
+        async function addOrderNote() {
             if (!currentOrder) return;
             const inp = el('new-note-input'), text = (inp?.value || '').trim();
             if (!text) return;
             const s = getStaffProfile();
             currentOrder.notes = currentOrder.notes || [];
-            currentOrder.notes.unshift({ id: uid('NT'), text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
-            currentOrder.updatedAt = Date.now(); inp.value = '';
-            renderOrderNotes(); scheduleAutoSave(true);
+            const to = el('new-note-to').value, id = uid('NT');
+            currentOrder.notes.unshift({ id, text, ...(to && { to }), byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+            currentOrder.updatedAt = Date.now(); inp.value = ''; el('new-note-to').value = '';
+            renderOrderNotes(); clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
+            if (to) await openShare(id, true);
         }
         function onShippingFieldChange(field, val) {
             if (!currentOrder) return;
@@ -1854,7 +1828,7 @@
             if (!list.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد تحديثات مسجلة بعد.</div>`; return; }
             wrap.innerHTML = list.map(safe).map(n => `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
-                    <div class="font-bold text-slate-800">${n.text}</div>
+                    <div class="flex items-start justify-between gap-2"><div class="font-bold text-slate-800">${n.to ? `<span class="text-amber-700">إلى ${n.to}:</span> ` : ''}${n.text}</div><button type="button" data-id="${n.id}" onclick="openShare(this.dataset.id)" aria-label="مشاركة" title="مشاركة" class="text-emerald-700 shrink-0 p-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button></div>
                     <div class="text-[10px] text-slate-500 mt-1">${n.byName || 'موظف'}${n.byPhone ? ` (${n.byPhone})` : ''} — ${n.dept || ''} · ${formatTime(n.at)}</div>
                 </div>`).join('');
         }
@@ -2230,35 +2204,6 @@
             area.style.transform = prevT;
         }
 
-        function openSendHtmlModal() {
-            if (!currentOrder) return showToast('لا يوجد طلب مفتوح للتوجيه.');
-            el('send-html-dept').value = deptOf(currentOrder);
-            el('send-html-note').value = '';
-            el('send-html-modal').classList.remove('hidden');
-        }
-        async function sendOrderHtmlPacket() {
-            if (!currentOrder) return;
-            const targetDept = el('send-html-dept').value || 'التصميم', noteText = (el('send-html-note').value || '').trim(), staff = getStaffProfile();
-            currentOrder.notes = currentOrder.notes || [];
-            if (noteText) currentOrder.notes.unshift({ id: uid('NT'), text: `[توجيه إلى ${targetDept}] ${noteText}`, byName: staff.name || 'موظف', byPhone: staff.phone || '', dept: targetDept, at: Date.now() });
-            currentOrder.updatedAt = Date.now();
-            await saveCurrentOrder(false); renderOrderEditor();
-            el('send-html-modal').classList.add('hidden');
-            const tot = computeOrderTotals(currentOrder);
-            const targetUrl = `${APP_BASE_URL}#data=${encodeURIComponent(JSON.stringify(await orderPacket(currentOrder)))}`;
-            const latestNote = [...(currentOrder.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0))[0];
-            const latestNoteLine = latestNote?.text ? `\nآخر تحديث: ${latestNote.text}${latestNote.byName ? ` (${latestNote.byName})` : ''}` : '';
-            const caption = `طلب رقم: ${currentOrder.orderId}\nالعميل: ${currentOrder.customer || '—'}\nالقسم المستهدف: ${targetDept}\nالإجمالي: ${formatMoney(tot.grand)} ر.س${latestNoteLine}`;
-            const packetHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>توجيه طلب ${currentOrder.orderId}</title></head><body style="font-family:Cairo,sans-serif;text-align:center;padding:40px;background:#f8fafc;color:#0a364c;"><h2>جاري فتح الطلب ${currentOrder.orderId}...</h2><p>إذا لم يتم التحويل تلقائياً اضغط الزر أدناه:</p><a href="${targetUrl}" style="display:inline-block;padding:12px 24px;background:#00a0dc;color:#fff;text-decoration:none;border-radius:12px;font-weight:bold;">فتح الطلب في النظام</a><script>window.location.replace(${JSON.stringify(targetUrl)});<\/script></body></html>`;
-            const file = new File([packetHtml], `order-${currentOrder.orderId}.html`, { type: 'text/html' });
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                try { await navigator.share({ title: `طلب ${currentOrder.orderId}`, text: caption, files: [file] }); return; } catch (err) { if (err?.name === 'AbortError') return; }
-            }
-            const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-            setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-            showToast('تم تنزيل ملف التوجيه، يمكنك إرساله عبر واتساب.');
-        }
-
         // A routed order carries the customer and catalogue records it uses, without images.
         async function orderPacket(order) {
             const related = async (store, ids) => {
@@ -2432,46 +2377,86 @@
         }
 
         // ---- Order update: a short message, a small page, and a screen that shows the task first ----
-        function taskRows(o) {
-            const note = [...(o.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0))[0];
-            return [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', ORDER_STATUSES[o.status]?.label || o.status || '—'],
-                ['القسم', deptOf(o)], ['المطلوب', o.required || '—'],
-                ['آخر تحديث', note ? `${note.text}${note.byName ? ` (${note.byName})` : ''}` : '—']];
+        const newestFirst = o => [...(o.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0));
+        function taskRows(o, noteId) {
+            const notes = newestFirst(o), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to), last = notes[0];
+            const rows = [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', ORDER_STATUSES[o.status]?.label || o.status || '—']];
+            if (task) rows.push([`المطلوب من ${task.to}`, `${task.text} (${task.byName || 'موظف'} · ${formatTime(task.at)})`]);
+            if (last && last !== task) rows.push(['آخر تحديث', `${last.text} (${last.byName || 'موظف'})`]);
+            return rows;
         }
-        async function shareOrderUpdate() {
+        // The order travels inside the link itself, compressed, so no shared database is needed.
+        async function packLink(obj) {
+            const buf = await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+            const b64 = btoa(Array.from(new Uint8Array(buf), c => String.fromCharCode(c)).join(''));
+            return `${APP_BASE_URL}#z=${b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+        }
+        async function unpackLink(data) {
+            const bytes = Uint8Array.from(atob(data.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+            return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+        }
+        const sharedIds = () => { try { return JSON.parse(localStorage.getItem('luluah-lp-shared')) || []; } catch { return []; } };
+        async function openShare(noteId, justAdded) {
             if (!currentOrder) return;
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
-            const url = `${APP_BASE_URL}#data=${encodeURIComponent(JSON.stringify({ ...await orderPacket(currentOrder), _task: true }))}`, rows = taskRows(currentOrder);
-            const text = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
-            const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(currentOrder.orderId)}</title></head><body style="font-family:sans-serif;margin:16px">${rows.map(([k, v]) => `<p><small style="color:#64748b">${k}</small><br><b>${esc(v)}</b></p>`).join('')}<p><a href="${esc(url)}" style="display:block;background:#0a364c;color:#fff;text-align:center;padding:14px;border-radius:12px;text-decoration:none">فتح الطلب</a></p></body></html>`;
-            const file = new File([html], `task-${currentOrder.orderId}.html`, { type: 'text/html' });
-            if (navigator.canShare?.({ files: [file] })) {
-                try { await navigator.share({ text, files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+            const o = currentOrder, notes = newestFirst(o), note = notes.find(n => n.id === noteId);
+            const head = `الطلب ${o.orderId} — ${o.customer || '—'}\nالحالة: ${ORDER_STATUSES[o.status]?.label || '—'}`;
+            let text;
+            if (!note) text = taskRows(o).map(([k, v]) => `${k}: ${v}`).join('\n');
+            else {
+                const old = !justAdded && (sharedIds().includes(note.id) || (note.to && notes.find(n => n.to) !== note));
+                const title = !note.to ? 'تحديث' : old ? `تذكير بتوجيه سابق (${formatTime(note.at)})` : 'توجيه';
+                text = `${title}${note.to ? ` إلى ${note.to}` : ''}: ${note.text}\n${head}\nمن: ${note.byName || 'موظف'}`;
             }
-            make('a', { href: URL.createObjectURL(file), download: file.name }).click();
-            showToast('تم تنزيل ملف التحديث، أرفقه في واتساب.');
-            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+            const url = await packLink({ ...await orderPacket(o), _task: true, ...(note && { _note: note.id }) });
+            const done = () => {
+                if (note) try { localStorage.setItem('luluah-lp-shared', JSON.stringify([...sharedIds(), note.id].slice(-500))); } catch { }
+                el('records-panel')?.remove();
+            };
+            const send = async data => {
+                if (!navigator.share || (data.files && !navigator.canShare?.(data))) return false;
+                try { await navigator.share(data); done(); } catch (e) { return e.name === 'AbortError'; }
+                return true;
+            };
+            const message = `${text}\n\nفتح الطلب:\n${url}`;
+            openPanel(make('div', { className: 'font-bold text-sm whitespace-pre-wrap bg-slate-50 border border-slate-200 rounded-xl p-3', textContent: text }),
+                make('div', { className: 'flex flex-wrap gap-2' },
+                    // Same call as the original app: title, text and the HTML file together.
+                    uiButton('مشاركة عبر واتساب', async () => {
+                        const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>توجيه طلب ${esc(o.orderId)}</title></head><body style="font-family:Cairo,sans-serif;text-align:center;padding:40px;background:#f8fafc;color:#0a364c;"><h2>جاري فتح الطلب ${esc(o.orderId)}...</h2><p style="white-space:pre-wrap">${esc(text)}</p><p>إذا لم يتم التحويل تلقائياً اضغط الزر أدناه:</p><a href="${esc(url)}" style="display:inline-block;padding:12px 24px;background:#00a0dc;color:#fff;text-decoration:none;border-radius:12px;font-weight:bold;">فتح الطلب</a><script>window.location.replace(${JSON.stringify(url)});<\/script></body></html>`;
+                        const file = new File([html], `order-${o.orderId}.html`, { type: 'text/html' });
+                        // As the original app did: copy the text first, so it can be pasted if WhatsApp drops it.
+                        try { await navigator.clipboard.writeText(text); showToast('نُسخ النص، ألصقه إن لم يظهر مع الملف.'); } catch { }
+                        if (await send({ title: `طلب ${o.orderId}`, text, files: [file] })) return;
+                        make('a', { href: URL.createObjectURL(file), download: file.name }).click(); done();
+                        showToast('تم تنزيل ملف التوجيه، يمكنك إرساله عبر واتساب.');
+                    }),
+                    uiButton('رسالة ورابط دون ملف', async () => {
+                        if (await send({ text: message })) return;
+                        window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener'); done();
+                    })));
         }
-        async function showTask(id, waiting) {
+        async function showTask(id, waiting, noteId) {
             const order = (await txAll('orders')).find(o => sameId(o, id));
             if (!order) {
                 // Not here yet: wait for the sync while this screen stays open.
                 if (waiting && !el('records-panel')) return;
                 if (!waiting) openPanel(make('p', { textContent: 'لم يصل هذا الطلب إلى جهازك بعد. تأكد من تسجيل الدخول للمزامنة، وسيظهر هنا عند وصوله.' }));
-                setTimeout(() => showTask(id, true), 2000);
+                setTimeout(() => showTask(id, true, noteId), 2000);
                 return;
             }
-            const note = async text => {
+            const notes = newestFirst(order), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to);
+            const add = async text => {
                 const s = getStaffProfile();
                 currentOrder = clone((await txAll('orders')).find(o => o.id === order.id));
-                (currentOrder.notes = currentOrder.notes || []).unshift({ id: uid('NT'), text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
-                await saveCurrentOrder(false); renderOrderEditor(); showToast('تم التسجيل'); showTask(order.id);
+                const nid = uid('NT');
+                (currentOrder.notes = currentOrder.notes || []).unshift({ id: nid, text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+                await saveCurrentOrder(false); renderOrderEditor(); showToast('تم التسجيل'); await openShare(nid, true);
             };
-            openPanel(...taskRows(order).map(([k, v]) => make('div', {}, make('div', { className: 'text-slate-500', textContent: k }), make('div', { className: 'font-black text-sm', textContent: v }))),
+            openPanel(...taskRows(order, noteId).map(([k, v]) => make('div', {}, make('div', { className: 'text-slate-500', textContent: k }), make('div', { className: 'font-black text-sm', textContent: v }))),
                 make('div', { className: 'flex flex-wrap gap-2 pt-2' },
-                    uiButton('استلمت المهمة', () => note('استلمت المهمة')),
-                    uiButton('تم', () => note(`تم: ${order.required || 'المطلوب'}`)),
-                    uiButton('مشاركة التحديث', async () => { currentOrder = clone((await txAll('orders')).find(o => o.id === order.id)); renderOrderEditor(); await shareOrderUpdate(); }),
+                    uiButton('استلمت المهمة', () => add('استلمت المهمة')),
+                    uiButton('تم', () => add(`تم: ${task?.text || 'المطلوب'}`)),
                     uiButton('عرض الطلب كاملاً', () => { el('records-panel').remove(); openOrder(order.orderId); })));
         }
         window.addEventListener('hashchange', () => checkIncomingHash());
@@ -2487,9 +2472,9 @@
                 } else if (hash.startsWith('#request=')) {
                     answerRequest(JSON.parse(decodeURIComponent(hash.slice(9))));
                     history.replaceState(null, '', window.location.pathname + window.location.search);
-                } else if (hash.startsWith('#data=')) {
-                    const incoming = JSON.parse(decodeURIComponent(hash.slice(6)));
-                    if (incoming && incoming.orderId && !badIds(incoming) && confirm(`استيراد الطلب ${incoming.orderId} من الرابط؟`)) { const { _task, ...packet } = incoming; await receivePacket(packet); await fetchAllOrders(); renderFilterChips(); renderOrdersList(); openOrder(incoming.orderId); showToast(`تم استلام الطلب ${incoming.orderId} ✅`); if (_task) await showTask(packet.id); }
+                } else if (hash.startsWith('#data=') || hash.startsWith('#z=')) {
+                    const incoming = hash[1] === 'z' ? await unpackLink(hash.slice(3)) : JSON.parse(decodeURIComponent(hash.slice(6)));
+                    if (incoming && incoming.orderId && !badIds(incoming) && confirm(`استيراد الطلب ${incoming.orderId} من الرابط؟`)) { const { _task, _note, ...packet } = incoming; await receivePacket(packet); await fetchAllOrders(); renderFilterChips(); renderOrdersList(); openOrder(incoming.orderId); showToast(`تم استلام الطلب ${incoming.orderId} ✅`); if (_task) await showTask(packet.id, false, _note); }
                     history.replaceState(null, '', window.location.pathname + window.location.search);
                 } else if (hash.startsWith('#lists=')) {
                     const payload = JSON.parse(decodeURIComponent(hash.slice(7)));
