@@ -26,6 +26,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <style>
+        textarea[data-grow] { field-sizing: content; }
         body { font-family: 'Cairo', sans-serif; background: #f1f5f9; color: #0f172a; }
         .tab-btn.active { background: #0a364c; color: #fff; box-shadow: 0 4px 12px rgba(10,54,76,0.2); }
         .doc-paper { width: 794px; min-height: 1080px; background: #fff; padding: 36px; box-sizing: border-box; transform-origin: top center; }
@@ -143,7 +144,8 @@
 
             <!-- Status & Basic Info -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="flex items-center gap-2"><div id="ord-image-preview"></div><label class="cursor-pointer text-[11px] font-bold text-[#00a0dc] border border-sky-200 px-2 py-1 rounded-lg">📷 صورة الطلب<input type="file" accept="image/*" class="hidden" onchange="attachOrderImage(this)"></label><button type="button" id="ord-image-remove" onclick="setOrderImage('')" class="hidden text-[11px] font-bold text-rose-600">إزالة</button></div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">حالة الطلب</label>
                         <select id="ord-status" onchange="onOrderFieldChange('status', this.value)" class="w-full text-xs font-bold border border-slate-300 rounded-xl px-3 py-2.5 bg-white"></select>
@@ -161,8 +163,8 @@
                     <h3 class="text-sm font-extrabold text-[#0a364c]">👤 بيانات العميل</h3>
                     <button type="button" onclick="quickSaveCustomerToDirectory()" class="text-[11px] font-bold text-[#00a0dc] hover:bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-xl">+ إضافة هذا العميل إلى القوائم السريعة</button>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div class="relative">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div class="relative col-span-2 sm:col-span-1">
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">اسم العميل</label>
                         <input id="ord-customer" type="text" oninput="onOrderFieldChange('customer', this.value); openCustomerSuggest(this.value)" onfocus="openCustomerSuggest(this.value)" placeholder="ابحث أو اكتب اسم العميل..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
                         <div id="customer-suggest" class="hidden absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-48 overflow-y-auto text-xs"></div>
@@ -170,12 +172,14 @@
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">رقم الجوال</label>
                         <input id="ord-customer-phone" type="tel" oninput="onOrderFieldChange('customerPhone', this.value)" placeholder="05xxxxxxxx" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
-                        <button type="button" onclick="pickContact('order')" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg mt-1">من جهات الاتصال</button>
-                        <button type="button" onclick="openCustomerChat()" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg mt-1">محادثة العميل</button>
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">الرقم الضريبي للعميل (اختياري)</label>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">الرقم الضريبي (اختياري)</label>
                         <input id="ord-customer-tax" type="text" oninput="onOrderFieldChange('customerTaxNo', this.value)" placeholder="3000xxxxxxxxxx3" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                    </div>
+                    <div class="col-span-2 sm:col-span-3 flex gap-2">
+                        <button type="button" onclick="pickContact('order')" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg">من جهات الاتصال</button>
+                        <button type="button" onclick="openCustomerChat()" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg">محادثة العميل</button>
                     </div>
                 </div>
             </div>
@@ -193,7 +197,7 @@
                     </div>
                 </div>
                 <div id="order-items-container" class="space-y-3"></div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">الخصم (ر.س)</label>
                         <input id="ord-discount" type="number" step="0.01" min="0" oninput="onOrderFieldChange('discount', parseFloat(this.value)||0); updateTotalsUI()" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2">
@@ -202,7 +206,7 @@
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">رسوم الشحن (ر.س)</label>
                         <input id="ord-shipping-fee" type="number" step="0.01" min="0" oninput="onOrderFieldChange('shippingFee', parseFloat(this.value)||0); updateTotalsUI()" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2">
                     </div>
-                    <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs space-y-1">
+                    <div class="col-span-2 sm:col-span-1 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs space-y-1">
                         <div class="flex justify-between"><span>المجموع قبل الضريبة:</span><strong id="tot-sub">0.00 ر.س</strong></div>
                         <div class="flex justify-between"><span>ضريبة القيمة المضافة (15%):</span><strong id="tot-vat">0.00 ر.س</strong></div>
                         <div class="flex justify-between text-sm text-[#0a364c] pt-1 border-t border-slate-200"><span>الصافي النهائي:</span><strong id="tot-grand">0.00 ر.س</strong></div>
@@ -217,9 +221,9 @@
                     <button type="button" onclick="addPrintFile()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">+ إضافة ملف / رابط</button>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" onclick="copyFileName()" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">نسخ اسم الملف</button>
-                    <button type="button" onclick="openDrive()" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">فتح Drive</button>
-                    <button type="button" onclick="pasteLink()" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">لصق الرابط</button>
+                    <button type="button" onclick="copyFileName()" class="bg-slate-100 text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-xl">نسخ اسم الملف</button>
+                    <button type="button" onclick="openDrive()" class="bg-slate-100 text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-xl">فتح Drive</button>
+                    <button type="button" onclick="pasteLink()" class="bg-slate-100 text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-xl">لصق الرابط</button>
                     <button type="button" onclick="setDriveFolder()" class="text-slate-400 text-xs font-bold px-1">تغيير المجلد</button>
                 </div>
                 <div id="print-files-container" class="space-y-2"></div>
@@ -228,11 +232,11 @@
             <!-- Shipping Card -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <h3 class="text-sm font-extrabold text-[#0a364c]">🚚 بيانات الشحن والتسليم</h3>
-                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    <input id="ship-city" type="text" oninput="onShippingFieldChange('city', this.value)" placeholder="المدينة" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
-                    <input id="ship-address" type="text" oninput="onShippingFieldChange('address', this.value)" placeholder="العنوان / الحي" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
-                    <input id="ship-carrier" type="text" oninput="onShippingFieldChange('carrier', this.value)" placeholder="شركة الشحن" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
-                    <input id="ship-tracking" type="text" oninput="onShippingFieldChange('trackingNo', this.value)" placeholder="رقم التتبع / البوليصة" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <input id="ship-city" type="text" size="1" oninput="onShippingFieldChange('city', this.value)" placeholder="المدينة" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                    <input id="ship-address" type="text" size="1" oninput="onShippingFieldChange('address', this.value)" placeholder="العنوان / الحي" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                    <input id="ship-carrier" type="text" size="1" oninput="onShippingFieldChange('carrier', this.value)" placeholder="شركة الشحن" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                    <input id="ship-tracking" type="text" size="1" oninput="onShippingFieldChange('trackingNo', this.value)" placeholder="رقم التتبع / البوليصة" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
                 </div>
             </div>
 
@@ -246,9 +250,9 @@
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <h3 class="text-sm font-extrabold text-[#0a364c]">💬 سجل التحديثات</h3>
                 <div class="flex gap-2">
-                    <select id="new-note-to" aria-label="الجهة" class="text-xs font-bold border border-slate-300 rounded-xl px-2 bg-white"><option value="">ملاحظة</option><option value="المبيعات">إلى المبيعات</option><option value="التصميم">إلى التصميم</option><option value="الطباعة والإنتاج">إلى الإنتاج</option><option value="الشحن والتسليم">إلى الشحن</option><option value="المحاسبة">إلى المحاسبة</option></select>
-                    <input id="new-note-input" type="text" placeholder="التوجيه أو الملاحظة..." class="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2.5" onkeydown="if(event.key==='Enter'){event.preventDefault();addOrderNote();}">
-                    <button type="button" onclick="addOrderNote()" class="bg-[#0a364c] hover:bg-slate-800 text-white text-xs font-bold px-4 py-2 rounded-xl">إضافة</button>
+                    <select id="new-note-to" aria-label="الجهة" class="text-xs font-bold border border-slate-300 rounded-xl px-1 bg-white"><option value="">ملاحظة</option><option value="المبيعات">إلى المبيعات</option><option value="التصميم">إلى التصميم</option><option value="الطباعة والإنتاج">إلى الإنتاج</option><option value="الشحن والتسليم">إلى الشحن</option><option value="المحاسبة">إلى المحاسبة</option></select>
+                    <input id="new-note-input" type="text" placeholder="التوجيه أو الملاحظة..." class="flex-1 min-w-0 text-xs border border-slate-300 rounded-xl px-3 py-2.5" onkeydown="if(event.key==='Enter'){event.preventDefault();addOrderNote();}">
+                    <button type="button" onclick="addOrderNote()" class="bg-[#0a364c] hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl">إضافة</button>
                 </div>
                 <div id="order-notes-list" class="space-y-2 max-h-60 overflow-y-auto"></div>
             </div>
@@ -376,12 +380,15 @@
                     <div class="text-xs font-extrabold text-slate-700 border-b border-slate-100 pb-1">🏦 حساب التحويل والموقع الجغرافي (تظهر في السند مع QR)</div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">حساب التحويل البنكي / الآيبان</label>
-                        <textarea id="staff-bank-input" rows="2" placeholder="مثال: مصرف الراجحي — SA00 0000 0000 0000 0000 0000" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></textarea>
+                        <textarea id="staff-bank-input" rows="4" placeholder="اسم المصرف\nاسم المستفيد\nرقم الحساب الجاري\nSA00 0000 0000 0000 0000 0000" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"></textarea>
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">رابط الموقع في Google Maps</label>
                         <input id="staff-location-input" type="url" placeholder="https://maps.app.goo.gl/..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
                     </div>
+                    <div><label class="block text-xs font-bold text-slate-700 mb-1">موقع الورشة في Google Maps</label><input id="staff-workshop-input" type="url" placeholder="https://maps.app.goo.gl/..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></div>
+                    <div id="company-updated" class="text-[10px] text-slate-500"></div>
+                    <div><label class="block text-xs font-bold text-slate-700 mb-1">مقاس الصور</label><select id="image-size-input" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"><option value="240">240 × 240</option><option value="360">360 × 360</option><option value="480">480 × 480</option></select></div>
                 </div>
                 <div class="space-y-3 pt-2 border-t border-slate-200">
                     <div class="text-xs font-extrabold text-slate-700 border-b border-slate-100 pb-1">🏢 بيانات الشركة الرسمية والشروط الافتراضية</div>
@@ -448,6 +455,7 @@
                 <input id="cust-dlg-phone" type="tel" placeholder="رقم الجوال" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
                 <button type="button" onclick="pickContact('dialog')" class="bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px] px-3 py-1.5 rounded-lg mt-1">من جهات الاتصال</button>
                 <input id="cust-dlg-tax" type="text" placeholder="الرقم الضريبي (اختياري)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                <div class="flex items-center gap-2"><div id="cust-dlg-image"></div><label class="cursor-pointer text-[11px] font-bold text-[#00a0dc] border border-sky-200 px-2 py-1 rounded-lg">📷 صورة / شعار<input type="file" accept="image/*" class="hidden" onchange="attachCustomerImage(this)"></label><button type="button" onclick="setCustomerImage('')" class="text-[11px] font-bold text-rose-600">إزالة</button></div>
             </div>
             <div class="flex justify-end gap-2">
                 <button type="button" onclick="el('customer-dialog-modal').classList.add('hidden')" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">إلغاء</button>
@@ -469,7 +477,7 @@
                         <label class="text-[11px] font-bold text-slate-600">وصف البند (المفتاح الرئيسي)</label>
                         <button type="button" id="cat-dlg-rename-btn" onclick="openRenameDialog('catalog', editingCatalogOriginalDesc)" class="hidden text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg">🔄 تغيير الاسم / توحيد</button>
                     </div>
-                    <input id="cat-dlg-desc" type="text" placeholder="وصف البند (المفتاح الرئيسي)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5 disabled:bg-slate-100 disabled:text-slate-500">
+                    <textarea id="cat-dlg-desc" rows="2" placeholder="وصف البند (المفتاح الرئيسي)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5 disabled:bg-slate-100 disabled:text-slate-500"></textarea>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <input id="cat-dlg-unit" list="unit-presets" type="text" placeholder="الوحدة (حبة، علبة...)" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
@@ -514,11 +522,11 @@
                 <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 font-semibold" id="rename-modal-hint">سيتم تحديث هذا الاسم في القائمة السريعة وفي جميع الطلبات السابقة المرتبطة به.</div>
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 mb-1">الاسم الحالي</label>
-                    <input id="rename-old-val" type="text" readonly class="w-full text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded-xl px-3 py-2.5">
+                    <textarea id="rename-old-val" rows="2" readonly class="w-full text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded-xl px-3 py-2.5"></textarea>
                 </div>
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 mb-1">الاسم الجديد (أو اسم موجود للتوحيد والدمج)</label>
-                    <input id="rename-new-val" type="text" placeholder="اكتب الاسم الجديد..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                    <textarea id="rename-new-val" rows="2" placeholder="اكتب الاسم الجديد..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></textarea>
                 </div>
             </div>
             <div class="flex justify-end gap-2">
@@ -682,7 +690,7 @@
             address: 'المملكة العربية السعودية — الرياض — حي السليمانية — شارع عبد الله بن رواحة | العنوان الوطني: RHSA7206',
             defaultTerms: 'مدة التسليم : من 3 - 12 يوم بعد تعميد العينات\nطريقة الدفع : 75% عند اعتماد العينات\n25% عند الاستلام أو بعد إبراز بوليصة الشحن'
         };
-        const getCompanyInfo = () => ({ ...DEFAULT_COMPANY_INFO, ...(staffProfileCache.companyInfo || {}) });
+        const getCompanyInfo = () => ({ ...DEFAULT_COMPANY_INFO, ...(staffProfileCache.companyInfo || {}), ...(companyShared.companyInfo || {}) });
 
         // Core Helper Functions
         const el = id => document.getElementById(id);
@@ -694,6 +702,49 @@
         // Ids from outside may not carry characters that could break out of the page.
         const badIds = v => Array.isArray(v) ? v.some(badIds) : !!v && typeof v === 'object' && Object.entries(v).some(([k, x]) =>
             (/^(id|mergedInto|aliases|removedFiles)$|Id$/.test(k) && [].concat(x).some(i => typeof i === 'string' && /["'<>&\\`]/.test(i))) || badIds(x));
+        // Pictures are kept small: the whole image fitted in a square on white, so logos are never cut.
+        const shrinkImage = file => new Promise((res, rej) => {
+            const url = URL.createObjectURL(file), img = new Image();
+            img.onload = () => {
+                const side = Math.min(Number(getStaffProfile().imageSize) || 240, Math.max(img.width, img.height));
+                const k = side / Math.max(img.width, img.height), w = img.width * k, h = img.height * k;
+                const c = document.createElement('canvas'); c.width = c.height = side;
+                const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, side, side);
+                g.drawImage(img, (side - w) / 2, (side - h) / 2, w, h);
+                URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.8));
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); showToast('تعذّرت قراءة الصورة.'); rej(new Error('image')); };
+            img.src = url;
+        });
+        const thumb = (src, cls = 'w-12 h-12') => /^data:image\//.test(src || '') ? `<img src="${esc(src)}" data-zoom class="${cls} object-contain bg-white rounded-lg border border-slate-200 shrink-0">` : '';
+        const customerImage = o => customersCache.find(c => sameId(c, o.customerId))?.image;
+        document.addEventListener('click', e => {
+            if (!e.target.matches?.('img[data-zoom]')) return;
+            e.stopPropagation(); e.preventDefault();
+            const over = document.createElement('div');
+            over.id = 'zoom'; over.className = 'fixed inset-0 z-[90] bg-slate-900/90 flex items-center justify-center p-4';
+            over.style.cssText = 'position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.9)';
+            const big = new Image(); big.src = e.target.src; big.style.cssText = 'width:min(92vw,480px);height:auto;border-radius:12px';
+            over.append(big); over.onclick = () => over.remove(); document.body.append(over);
+        }, true);
+        function setOrderImage(data) {
+            if (!currentOrder) return;
+            onOrderFieldChange('image', data); renderOrderImage();
+        }
+        async function attachOrderImage(input) {
+            const file = input.files?.[0]; input.value = '';
+            if (file) setOrderImage(await shrinkImage(file));
+        }
+        function renderOrderImage() {
+            el('ord-image-preview').innerHTML = thumb(currentOrder.image, 'w-16 h-16');
+            el('ord-image-remove').classList.toggle('hidden', !currentOrder.image);
+        }
+        let customerDialogImage = '';
+        function setCustomerImage(data) { customerDialogImage = data; el('cust-dlg-image').innerHTML = thumb(data); }
+        async function attachCustomerImage(input) {
+            const file = input.files?.[0]; input.value = '';
+            if (file) setCustomerImage(await shrinkImage(file));
+        }
         const formatMoney = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const formatTime = ts => {
             if (!ts) return '—';
@@ -718,7 +769,43 @@
         }
 
         // Staff Profile & General Settings (IndexedDB)
-        function getStaffProfile() { return staffProfileCache || {}; }
+        // Company data is one shared record; the employee's own name, phone and picture size stay on the phone.
+        let companyShared = {};
+        const COMPANY_KEYS = ['bankAccount', 'locationUrl', 'workshopUrl'];
+        const isPicture = v => /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(v || '');
+        function getStaffProfile() {
+            const own = { ...staffProfileCache };
+            for (const k of COMPANY_KEYS) if (companyShared[k] !== undefined) own[k] = companyShared[k];
+            return own;
+        }
+        function useShared(rec) {
+            companyShared = rec || {};
+            if (companyShared.stamp !== undefined) companyStampDataUrl = isPicture(companyShared.stamp) ? companyShared.stamp : '';
+        }
+        // Only what was actually changed gets a date, so an untouched phone never overrides the others.
+        async function saveCompany(values) {
+            const next = clone(companyShared), now = hlc(), dates = { ...next.fieldUpdatedAt };
+            let changed = false;
+            const put = (target, k, v, fallback, path) => {
+                if (v === (target[k] ?? fallback)) return;
+                target[k] = v; dates[path] = now; changed = true;
+            };
+            for (const k of [...COMPANY_KEYS, 'stamp']) if (values[k] !== undefined) put(next, k, values[k], '', k);
+            for (const [k, v] of Object.entries(values.companyInfo || {})) put(next.companyInfo = next.companyInfo || {}, k, v, DEFAULT_COMPANY_INFO[k], 'companyInfo.' + k);
+            if (!changed) return;
+            Object.assign(next, { fieldUpdatedAt: dates, updatedAt: now, updatedByName: staffProfileCache.name || '' });
+            useShared(next);
+            await txPut('settings', { key: 'company', value: next });
+            window.cloudQueue?.('company', 'company');
+        }
+        async function receiveCompany(inc) {
+            if (!inc || typeof inc !== 'object') return;
+            observeRecord(inc);
+            const merged = mergeRec(companyShared, inc);
+            if ((inc.updatedAt || 0) >= (companyShared.updatedAt || 0)) merged.updatedByName = inc.updatedByName || '';
+            useShared(merged);
+            await txPut('settings', { key: 'company', value: merged });
+        }
         function updateStaffProfileButton() {
             const btn = el('staff-profile-btn');
             if (btn) btn.textContent = '⚙️ إعدادات';
@@ -734,6 +821,7 @@
             const rows = await txAll('settings');
             const byKey = Object.fromEntries(rows.map(r => [r.key, r.value]));
             if (byKey.stampPng !== undefined) companyStampDataUrl = byKey.stampPng || '';
+            if (byKey.company) useShared(byKey.company);
             if (byKey.staffProfile && typeof byKey.staffProfile === 'object') {
                 staffProfileCache = byKey.staffProfile;
             }
@@ -757,10 +845,12 @@
                 img.onload = async () => {
                     try {
                         const c = document.createElement('canvas');
-                        c.width = img.naturalWidth || img.width;
-                        c.height = img.naturalHeight || img.height;
+                        const k = Math.min(1, 400 / Math.max(img.width, img.height));
+                        c.width = Math.round(img.width * k);
+                        c.height = Math.round(img.height * k);
                         const ctx = c.getContext('2d');
-                        ctx.drawImage(img, 0, 0);
+                        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+                        ctx.drawImage(img, 0, 0, c.width, c.height);
                         const imgData = ctx.getImageData(0, 0, c.width, c.height);
                         const d = imgData.data;
                         for (let i = 0; i < d.length; i += 4) {
@@ -779,7 +869,8 @@
                         companyStampDataUrl = c.toDataURL('image/png');
                     } catch { companyStampDataUrl = rawUrl; }
                     renderStampPreview();
-                    await txPut('settings', { key: 'stampPng', value: companyStampDataUrl, updatedAt: Date.now() });
+                    if (!isPicture(companyStampDataUrl) || companyStampDataUrl.length > 250000) return showToast('تعذّر حفظ الختم، جرّب صورة أبسط.');
+                    await saveCompany({ stamp: companyStampDataUrl });
                     showToast('تم حفظ الختم الرسمي بخلفية شفافة أعمق ✅');
                 };
                 img.src = rawUrl;
@@ -789,7 +880,7 @@
         async function removeStampImage() {
             companyStampDataUrl = '';
             renderStampPreview();
-            await txPut('settings', { key: 'stampPng', value: '', updatedAt: Date.now() });
+            await saveCompany({ stamp: '' });
         }
         function openStaffProfileDialog() {
             const s = getStaffProfile();
@@ -798,6 +889,9 @@
             el('staff-phone-input').value = s.phone || '';
             if (el('staff-bank-input')) el('staff-bank-input').value = s.bankAccount || '';
             if (el('staff-location-input')) el('staff-location-input').value = s.locationUrl || '';
+            el('image-size-input').value = s.imageSize || 240;
+            el('staff-workshop-input').value = s.workshopUrl || '';
+            el('company-updated').textContent = companyShared.updatedAt ? `آخر تعديل لبيانات الشركة: ${companyShared.updatedByName || '—'} · ${formatTime(companyShared.updatedAt)}` : '';
             if (el('company-name-ar-input')) el('company-name-ar-input').value = c.nameAr || '';
             if (el('company-name-en-input')) el('company-name-en-input').value = c.nameEn || '';
             if (el('company-website-input')) el('company-website-input').value = c.website || '';
@@ -821,9 +915,9 @@
                 address: (el('company-address-input')?.value || '').trim() || DEFAULT_COMPANY_INFO.address,
                 defaultTerms: (el('company-default-terms-input')?.value || '').trim()
             };
-            staffProfileCache = { name: name || phone, phone, bankAccount, locationUrl, companyInfo };
+            staffProfileCache = { name: name || phone, phone, bankAccount, locationUrl, companyInfo, imageSize: Number(el('image-size-input').value) || 240 };
             await txPut('settings', { key: 'staffProfile', value: staffProfileCache, updatedAt: Date.now() });
-            await txPut('settings', { key: 'stampPng', value: companyStampDataUrl || '', updatedAt: Date.now() });
+            await saveCompany({ bankAccount, locationUrl, workshopUrl: el('staff-workshop-input').value.trim(), companyInfo, stamp: companyStampDataUrl || '' });
             updateStaffProfileButton();
             el('staff-profile-modal').classList.add('hidden');
             showToast('تم حفظ الإعدادات والختم الرسمي في IndexedDB ✅');
@@ -1188,7 +1282,7 @@
                         <span class="text-xs font-extrabold text-[#0a364c]">${o.orderId}</span>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${st.color}">${st.label}</span>
                     </div>
-                    <div class="text-sm font-extrabold text-slate-800">${o.customer || 'عميل غير محدد'}</div>
+                    <div class="flex items-center gap-2">${thumb(raw.image || customerImage(raw))}<div class="text-sm font-extrabold text-slate-800">${o.customer || 'عميل غير محدد'}</div></div>
                     <div class="flex items-center justify-between text-[11px] text-slate-500">
                         <span>${(o.items||[]).filter(i=>!i.deleted).length} بنود · ${deptOf(o)}</span>
                         <strong class="text-emerald-700">${formatMoney(tot.grand)} ر.س</strong>
@@ -1260,7 +1354,7 @@
             if (el('ship-carrier')) el('ship-carrier').value = currentOrder.shipping?.carrier || '';
             if (el('ship-tracking')) el('ship-tracking').value = currentOrder.shipping?.trackingNo || '';
             if (el('btn-cancel-order')) el('btn-cancel-order').textContent = currentOrder.status === 'cancelled' ? 'استعادة الطلب' : 'إلغاء الطلب';
-            renderOrderItems(); renderPrintFiles(); renderOrderNotes(); updateTotalsUI();
+            renderOrderImage(); renderOrderItems(); renderPrintFiles(); renderOrderNotes(); updateTotalsUI();
         }
         // International form for wa.me: 05xxxxxxxx becomes 9665xxxxxxxx.
         function waNumber(phone) {
@@ -1330,27 +1424,27 @@
                 if (it.deleted) return '';
                 const rowTotal = (Number(it.qty) || 0) * (Number(it.unitPrice) || 0);
                 return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                        <div class="sm:col-span-4 relative">
+                    <div class="grid grid-cols-[1fr_1fr_1.1fr_1.4fr] sm:grid-cols-12 gap-1.5 sm:gap-2 items-end">
+                        <div class="col-span-4 sm:col-span-4 relative">
                             <label class="block text-[10px] font-bold text-slate-500 mb-0.5">وصف البند</label>
-                            <input type="text" value="${String(it.desc || '').replace(/"/g, '&quot;')}" oninput="updateItemField(${idx}, 'desc', this.value); openItemSuggest(${idx}, this.value)" onfocus="openItemSuggest(${idx}, this.value)" autocomplete="off" placeholder="اكتب أو اختر من القائمة..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                            <textarea rows="1" data-grow oninput="growText(this); updateItemField(${idx}, 'desc', this.value); openItemSuggest(${idx}, this.value)" onfocus="openItemSuggest(${idx}, this.value)" autocomplete="off" placeholder="اكتب أو اختر من القائمة..." class="block w-full resize-none overflow-hidden text-xs leading-5 border border-slate-300 rounded-lg px-2.5 py-2 bg-white">${it.desc || ''}</textarea>
                             <div id="item-suggest-${idx}" data-suggest class="hidden absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto text-xs"></div>
                         </div>
-                        <div class="sm:col-span-2">
+                        <div class="min-w-0 sm:col-span-2">
                             <label class="block text-[10px] font-bold text-slate-500 mb-0.5">الكمية</label>
-                            <input type="number" step="1" min="0" value="${it.qty ?? 1}" oninput="updateItemField(${idx}, 'qty', parseFloat(this.value)||0)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                            <input type="number" step="1" min="0" value="${it.qty ?? 1}" oninput="updateItemField(${idx}, 'qty', parseFloat(this.value)||0)" class="w-full text-xs border border-slate-300 rounded-lg px-1.5 sm:px-2.5 py-2 bg-white">
                         </div>
-                        <div class="sm:col-span-2">
+                        <div class="min-w-0 sm:col-span-2">
                             <label class="block text-[10px] font-bold text-slate-500 mb-0.5">الوحدة</label>
-                            <input type="text" list="unit-presets" value="${String(it.unit || 'حبة').replace(/"/g, '&quot;')}" oninput="updateItemField(${idx}, 'unit', this.value)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                            <input type="text" list="unit-presets" value="${String(it.unit || 'حبة').replace(/"/g, '&quot;')}" oninput="updateItemField(${idx}, 'unit', this.value)" class="w-full text-xs border border-slate-300 rounded-lg px-1.5 sm:px-2.5 py-2 bg-white">
                         </div>
-                        <div class="sm:col-span-2">
+                        <div class="min-w-0 sm:col-span-2">
                             <label class="block text-[10px] font-bold text-slate-500 mb-0.5">السعر الفردي</label>
-                            <input id="item-row-price-${idx}" type="number" step="0.01" min="0" value="${it.unitPrice ?? 0}" oninput="updateItemField(${idx}, 'unitPrice', parseFloat(this.value)||0)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                            <input id="item-row-price-${idx}" type="number" step="0.01" min="0" value="${it.unitPrice ?? 0}" oninput="updateItemField(${idx}, 'unitPrice', parseFloat(this.value)||0)" class="w-full text-xs border border-slate-300 rounded-lg px-1.5 sm:px-2.5 py-2 bg-white">
                         </div>
-                        <div class="sm:col-span-2">
+                        <div class="min-w-0 sm:col-span-2">
                             <label class="block text-[10px] font-bold text-slate-500 mb-0.5">الإجمالي</label>
-                            <input id="item-row-total-${idx}" type="number" step="0.01" min="0" value="${rowTotal.toFixed(2)}" oninput="updateItemTotalDirect(${idx}, parseFloat(this.value)||0)" class="w-full text-xs font-bold text-[#0a364c] border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                            <input id="item-row-total-${idx}" type="number" step="0.01" min="0" value="${rowTotal.toFixed(2)}" oninput="updateItemTotalDirect(${idx}, parseFloat(this.value)||0)" class="w-full text-xs font-bold text-[#0a364c] border border-slate-300 rounded-lg px-1.5 sm:px-2.5 py-2 bg-white">
                         </div>
                     </div>
                     ${tierChips(raw, idx)}
@@ -1358,7 +1452,7 @@
                         <div class="flex items-center gap-2">
                             <label class="cursor-pointer text-[11px] font-bold text-[#00a0dc] hover:bg-sky-50 border border-sky-200 px-2 py-1 rounded-lg">📷 صورة<input type="file" accept="image/*" class="hidden" onchange="attachOrderItemImage(${idx}, this)"></label>
                             ${it.image ? `<div class="relative inline-flex items-center">
-                                <img src="${it.image}" class="w-8 h-8 object-cover rounded border border-slate-300">
+                                <img src="${it.image}" data-zoom class="w-12 h-12 object-contain bg-white rounded border border-slate-300">
                                 <button type="button" onclick="removeOrderItemImage(${idx})" title="إلغاء الصورة" class="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[10px] leading-none flex items-center justify-center font-bold shadow">×</button>
                             </div>` : ''}
                             <button type="button" onclick="quickSaveItemToCatalog(${idx})" class="text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">+ للقوائم السريعة</button>
@@ -1367,6 +1461,12 @@
                     </div>
                 </div>`;
             }).join('');
+            requestAnimationFrame(() => wrap.querySelectorAll('[data-grow]').forEach(growText));
+        }
+        function growText(t) {
+            if (!t.scrollHeight) return;
+            t.style.height = 'auto';
+            t.style.height = `${t.scrollHeight + 2}px`;
         }
         function addOrderItem() {
             if (!currentOrder) createNewOrder();
@@ -1374,17 +1474,12 @@
             currentOrder.items.push({ id: uid('IT'), desc: '', qty: 1, unit: 'حبة', unitPrice: 0, image: '', deleted: false, updatedAt: Date.now() });
             renderOrderItems(); updateTotalsUI(); scheduleAutoSave(true);
         }
-        function attachOrderItemImage(idx, input) {
-            const file = input.files?.[0];
-            if (!file || !currentOrder?.items?.[idx]) return;
-            const reader = new FileReader();
-            reader.onload = e => {
-                currentOrder.items[idx].image = e.target.result || '';
-                currentOrder.items[idx].updatedAt = Date.now();
-                currentOrder.updatedAt = Date.now();
-                renderOrderItems(); scheduleAutoSave(true);
-            };
-            reader.readAsDataURL(file);
+        async function attachOrderItemImage(idx, input) {
+            const file = input.files?.[0], order = currentOrder, it = order?.items?.[idx];
+            if (!file || !it) return;
+            it.image = await shrinkImage(file);
+            it.updatedAt = order.updatedAt = Date.now();
+            renderOrderItems(); scheduleAutoSave(true);
         }
         function removeOrderItemImage(idx) {
             if (!currentOrder?.items?.[idx]) return;
@@ -1430,10 +1525,10 @@
             const matches = catalogCache.filter(c => !q || exact || norm(c.desc).includes(q));
             box.classList.toggle('hidden', !matches.length);
             box.replaceChildren(...matches.map(c => make('button', {
-                type: 'button', className: 'w-full text-right px-3 py-2 border-b border-slate-100 font-bold',
-                textContent: `${c.desc}${c.tiers?.length ? ` — ${c.tiers.map(t => t.qty).join(' / ')}` : ''}`,
+                type: 'button', className: 'w-full text-right px-3 py-2 border-b border-slate-100 font-bold flex items-center gap-2',
                 onclick: () => applyCatalogItem(idx, c.id)
-            })));
+            }, ...(c.image ? [make('img', { src: c.image, className: 'w-8 h-8 object-contain rounded' })] : []),
+                `${c.desc}${c.tiers?.length ? ` — ${c.tiers.map(t => t.qty).join(' / ')}` : ''}`)));
         }
         document.addEventListener('click', e => {
             document.querySelectorAll('[data-suggest]').forEach(b => { if (!b.parentElement.contains(e.target)) b.classList.add('hidden'); });
@@ -1507,8 +1602,8 @@
             wrap.innerHTML = files.map(safe).map((f, i) => `
                 <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
                     ${/^https?:\/\/[^\s"<>]+$/.test(f.url || '')
-                        ? `<a href="${f.url}" target="_blank" rel="noopener" class="font-bold text-sky-700 underline truncate">${String(f.name || f.url).replace(/</g, '&lt;')}</a>`
-                        : `<span class="font-bold text-slate-700 truncate">${String(f.name || f.url || 'ملف').replace(/</g, '&lt;')}</span>`}
+                        ? `<a href="${f.url}" target="_blank" rel="noopener" class="min-w-0 font-bold text-sky-700 underline truncate">${String(f.name || f.url).replace(/</g, '&lt;')}</a>`
+                        : `<span class="min-w-0 font-bold text-slate-700 truncate">${String(f.name || f.url || 'ملف').replace(/</g, '&lt;')}</span>`}
                     <button type="button" onclick="(currentOrder.removedFiles=currentOrder.removedFiles||[]).push(currentOrder.printFiles[${i}].id);currentOrder.printFiles.splice(${i},1);renderPrintFiles();scheduleAutoSave(true)" class="text-rose-600 font-bold">×</button>
                 </div>`).join('');
         }
@@ -1581,7 +1676,7 @@
             box.innerHTML = matches.map(safe).map(c => {
                 const safeName = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `<button type="button" onclick="selectCustomerSuggest('${c.id}')" class="w-full text-right px-3 py-2 hover:bg-sky-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2">
-                    <span class="font-bold text-slate-800">${c.name || ''}</span>
+                    <span class="flex items-center gap-2 font-bold text-slate-800">${thumb(c.image, 'w-8 h-8').replace(' data-zoom', '')}${c.name || ''}</span>
                     <span class="text-[10px] text-slate-500">${c.phone || ''}</span>
                 </button>`;
             }).join('');
@@ -1667,7 +1762,7 @@
             wrap.innerHTML = list.map(safe).map(c => {
                 const safe = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 text-xs">
-                    <div class="font-extrabold text-[#0a364c] text-sm">${c.name || ''}</div>
+                    <div class="flex items-center gap-2">${thumb(c.image)}<div class="font-extrabold text-[#0a364c] text-sm">${c.name || ''}</div></div>
                     <div class="text-slate-600">جوال: ${c.phone || '—'}</div>
                     ${c.taxNo ? `<div class="text-slate-500 text-[11px]">الضريبي: ${c.taxNo}</div>` : ''}
                     <div class="flex justify-end gap-1.5 pt-1">
@@ -1679,6 +1774,7 @@
         }
         function openCustomerDialog(name = null) {
             editingCustomerOriginalName = name ? String(name) : null;
+            setCustomerImage(customersCache.find(c => c.id === name)?.image || '');
             const existing = name ? customersCache.find(c => c.id === name) : null;
             el('cust-dialog-title').textContent = existing ? 'تحرير عميل' : 'إضافة عميل جديد';
             el('cust-dlg-name').value = existing ? (existing.name || '') : '';
@@ -1700,7 +1796,7 @@
                 if (!name) return showToast('اسم العميل مطلوب.');
                 if (!existing && customersCache.some(c => norm(c.name) === norm(name))) return showToast('اسم العميل موجود مسبقاً.');
                 const ok = await saveRow('customers', {
-                    ...existing, id: existing?.id || uid('CU'), name,
+                    ...existing, id: existing?.id || uid('CU'), name, image: customerDialogImage,
                     phone: (el('cust-dlg-phone')?.value || '').trim(),
                     taxNo: (el('cust-dlg-tax')?.value || '').trim(),
                     updatedAt: Date.now()
@@ -1748,12 +1844,12 @@
                 return;
             }
             wrap.innerHTML = list.map(safe).map(it => {
-                const safe = String(it.desc || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const safe = String(it.desc || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n');
                 return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
                     <div class="flex items-start gap-2.5">
-                        ${it.image ? `<img src="${it.image}" class="w-12 h-12 object-cover rounded-lg border border-slate-300 shrink-0">` : ''}
+                        ${it.image ? `<img src="${it.image}" data-zoom class="w-12 h-12 object-contain bg-white rounded-lg border border-slate-300 shrink-0">` : ''}
                         <div class="min-w-0 flex-1">
-                            <div class="font-extrabold text-[#0a364c] text-sm break-words">${it.desc || ''}</div>
+                            <div class="font-extrabold text-[#0a364c] text-sm break-words whitespace-pre-line">${it.desc || ''}</div>
                             <div class="text-slate-600 mt-0.5">${it.unit || 'حبة'} · <strong>${formatMoney(it.unitPrice || 0)} ر.س</strong> ${it.priceIncludesVat ? '(شامل الضريبة)' : ''}</div>
                             ${Array.isArray(it.tiers) && it.tiers.length ? `<div class="text-[10px] text-slate-500 mt-0.5">${it.tiers.length} تفريعات كميات</div>` : ''}
                         </div>
@@ -1798,12 +1894,10 @@
                     <button type="button" onclick="catalogDialogTiers.splice(${i},1);renderCatalogDialogTiers()" class="col-span-2 text-rose-600 hover:bg-rose-50 font-bold text-xs py-1.5 rounded-lg">×</button>
                 </div>`).join('');
         }
-        function attachCatalogDialogImage(input) {
-            const file = input.files?.[0];
+        async function attachCatalogDialogImage(input) {
+            const file = input.files?.[0]; input.value = '';
             if (!file) return;
-            const r = new FileReader();
-            r.onload = e => { catalogDialogImage = e.target.result; renderCatalogDialogImage(); };
-            r.readAsDataURL(file);
+            catalogDialogImage = await shrinkImage(file); renderCatalogDialogImage();
         }
         function removeCatalogDialogImage() { catalogDialogImage = ''; renderCatalogDialogImage(); }
         function addCatalogDialogTier() { catalogDialogTiers.push({ qty: 100, unitPrice: 0 }); renderCatalogDialogTiers(); }
@@ -1881,7 +1975,7 @@
                 body.innerHTML = ready.map(safe).map(o => `
                     <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <div class="font-extrabold text-[#0a364c]">${o.orderId} — ${o.customer || '—'}</div>
+                            <div class="flex items-center gap-2">${thumb(o.image || customerImage(o))}<div class="font-extrabold text-[#0a364c]">${o.orderId} — ${o.customer || '—'}</div></div>
                             <div class="text-slate-600">${o.shipping?.city || '—'} · ${o.shipping?.carrier || '—'} ${o.shipping?.trackingNo ? `(${o.shipping.trackingNo})` : ''}</div>
                         </div>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${(ORDER_STATUSES[o.status] || ORDER_STATUSES.new).color}">${(ORDER_STATUSES[o.status] || ORDER_STATUSES.new).label}</span>
@@ -1994,7 +2088,8 @@
         }
         async function applyRenameKey() {
             const { type, oldKey, id } = renameContext;
-            const newKey = (el('rename-new-val').value || '').trim();
+            const typedKey = (el('rename-new-val').value || '').trim();
+            const newKey = renameContext.type === 'customer' ? typedKey.replace(/\s*\n\s*/g, ' ') : typedKey;
             if (!type || !oldKey || !newKey) return showToast('يرجى إدخال الاسم الجديد.');
             if (newKey === oldKey) { el('rename-key-modal').classList.add('hidden'); return; }
             const isCust = type === 'customer', store = isCust ? 'customers' : 'catalog', field = isCust ? 'name' : 'desc';
@@ -2054,8 +2149,8 @@
             const order = safe(currentOrder);
             const title = DOC_TITLES[type] || 'سند';
             const titleEn = DOC_TITLES_EN[type] || 'DOCUMENT';
-            const s = getStaffProfile();
-            const c = getCompanyInfo();
+            const s = safe(getStaffProfile());
+            const c = safe(getCompanyInfo());
             currentDocTitle = `${title}-${order.orderId}`;
             el('doc-preview-title').textContent = `${title} — ${order.orderId}`;
             const showImages = !!el('doc-show-item-images')?.checked;
@@ -2065,7 +2160,7 @@
             const rowsHtml = activeItems.map((it, i) => `
                 <tr class="border-b border-slate-200">
                     <td class="py-2 px-2 text-center">${i + 1}</td>
-                    <td class="py-2 px-2"><div class="flex items-center gap-2">${showImages && it.image ? `<img src="${it.image}" class="w-10 h-10 object-cover rounded border border-slate-200">` : ''}<span class="font-bold text-slate-800">${it.desc || '—'}</span></div></td>
+                    <td class="py-2 px-2"><div class="flex items-center gap-2">${showImages && it.image ? `<img src="${it.image}" class="w-10 h-10 object-cover rounded border border-slate-200">` : ''}<span class="font-bold text-slate-800 whitespace-pre-line">${it.desc || '—'}</span></div></td>
                     <td class="py-2 px-2 text-center">${it.qty || 0}</td>
                     <td class="py-2 px-2 text-center">${it.unit || 'حبة'}</td>
                     ${isFinancial ? `<td class="py-2 px-2 text-center">${formatMoney(it.unitPrice || 0)}</td><td class="py-2 px-2 text-center font-bold">${formatMoney((Number(it.qty) || 0) * (Number(it.unitPrice) || 0))}</td>` : ''}
@@ -2080,7 +2175,7 @@
                         </div>
                         <div class="text-left">
                             <div class="inline-block bg-[#0a364c] text-white text-sm font-extrabold px-4 py-1.5 rounded-lg">${title}<div class="text-[9px] font-bold text-sky-200 tracking-wider mt-0.5" dir="ltr">${titleEn}</div></div>
-                            <div class="text-xs font-bold text-slate-600 mt-1">رقم الطلب: ${order.orderId}</div>
+                            <div class="text-xs font-bold text-slate-600 mt-1">رقم الطلب: ${order.orderId}</div>${type === 'workorder' && order.image ? `<img src="${order.image}" style="width:110px;height:110px;object-fit:contain;margin-top:4px">` : ''}
                             <div class="text-[11px] text-slate-500">التاريخ: ${formatTime(order.updatedAt)}</div>
                         </div>
                     </div>
@@ -2239,14 +2334,16 @@
         }
 
         // A routed order carries the customer and catalogue records it uses, without images.
-        async function orderPacket(order) {
+        async function orderPacket(order, pictures) {
+            // Large pictures saved earlier would exceed the sync limit, so only small ones travel.
+            const strip = ({ image, ...r }) => pictures && image !== undefined && image.length <= 60000 ? { ...r, image } : r;
             const related = async (store, ids) => {
                 const rows = await txAll(store);
                 const wanted = rows.filter(r => ids.some(id => sameId(r, id))).map(r => r.id);
-                return rows.filter(r => wanted.includes(r.id) || wanted.includes(r.mergedInto)).map(({ image, ...r }) => r);
+                return rows.filter(r => wanted.includes(r.id) || wanted.includes(r.mergedInto)).map(strip);
             };
             return {
-                ...order, items: (order.items || []).map(({ image, ...it }) => it),
+                ...strip(order), items: (order.items || []).map(strip),
                 _customers: await related('customers', [order.customerId]),
                 _catalog: await related('catalog', (order.items || []).map(i => i.catalogId))
             };
@@ -2263,13 +2360,14 @@
         async function buildSync() {
             const deleted = (await txAll('settings')).filter(x => x.key.startsWith('del:')).map(x => x.key);
             return JSON.stringify({ app: 'luluahpress', type: 'sync', schemaVersion: 1, sentAt: Date.now(),
-                customers: await txAll('customers'), catalog: await txAll('catalog'), orders: await txAll('orders'), deleted });
+                customers: await txAll('customers'), catalog: await txAll('catalog'), orders: await txAll('orders'), deleted, company: companyShared });
         }
         async function applySync(text) {
             let data;
             try { data = JSON.parse(text); } catch { return showToast('ملف غير صالح.'); }
             if (data?.app !== 'luluahpress' || data.type !== 'sync') return showToast('ليس ملف مزامنة.');
             if (!confirm(`استيراد ${data.orders?.length || 0} طلب و${data.customers?.length || 0} عميل و${data.catalog?.length || 0} بند؟`)) return;
+            if (data.company?.updatedAt) await receiveCompany(data.company);
             for (const key of data.deleted || []) {
                 if (!String(key).startsWith('del:')) continue;
                 await txPut('settings', { key }); await txDel('orders', key.slice(4));

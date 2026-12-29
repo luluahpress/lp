@@ -26,14 +26,16 @@
     // A queued key is an order id, or "customers|id", "catalog|id", "del|id".
     async function packetOf(key) {
         const [kind, id] = key.includes('|') ? key.split('|') : ['orders', key];
+        if (kind === 'company') return companyShared.updatedAt ? JSON.stringify({ _type: 'company', rec: companyShared }) : null;
         if (kind === 'del') return JSON.stringify({ _type: 'del', id });
         if (kind === 'orders') {
             const order = (await txAll('orders')).find(o => sameId(o, id));
-            return order ? JSON.stringify(await orderPacket(order)) : null;
+            return order ? JSON.stringify(await orderPacket(order, true)) : null;
         }
         const found = (await txAll(kind)).find(r => r.id === id);
         if (!found) return null;
-        const { image, ...rec } = found;
+        const { image, ...rest } = found;
+        const rec = image !== undefined && image.length <= 60000 ? found : rest;
         return JSON.stringify({ _type: 'record', store: kind, rec });
     }
     const keyOf = (id, kind) => !kind || kind === 'orders' ? id : `${kind}|${id}`;
@@ -71,9 +73,14 @@
         for (const kind of ['customers', 'catalog', 'orders']) for (const r of await txAll(kind)) pending.add(keyOf(r.id, kind));
         for (const x of await txAll('settings')) if (x.key.startsWith('del:')) pending.add(keyOf(x.key.slice(4), 'del'));
         savePending(); store('backfill', true);
+
     }
 
     async function apply(packet) {
+        if (packet._type === 'company') {
+            await receiveCompany(packet.rec);
+            return settle(keyOf('company', 'company'));
+        }
         if (packet._type === 'record') {
             if (!['customers', 'catalog'].includes(packet.store) || !packet.rec) return;
             await receive(packet.store, packet.rec);
