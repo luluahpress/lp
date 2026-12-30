@@ -560,7 +560,7 @@
             <div class="grid grid-cols-1 gap-2">
                 <button type="button" onclick="applyIncomingQuickLists('merge')" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-extrabold py-2.5 rounded-xl">دمج ذكي (إضافة الجديد وتحديث الأحدث)</button>
                 <button type="button" onclick="applyIncomingQuickLists('add_only')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl">إضافة الجديد فقط (بدون تعديل الحالي)</button>
-                <button type="button" onclick="applyIncomingQuickLists('replace')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold py-2.5 rounded-xl">استبدال كامل</button>
+                <button type="button" id="incoming-replace" onclick="applyIncomingQuickLists('replace')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold py-2.5 rounded-xl">استبدال كامل</button>
                 <button type="button" onclick="closeIncomingListsModal()" class="bg-slate-100 text-slate-600 text-xs font-bold py-2 rounded-xl">إلغاء</button>
             </div>
         </div>
@@ -1464,17 +1464,19 @@
             })) : []));
         }
         // Moving to another stage starts it as waiting.
+        // Older status notes also named the previous status; it is not shown any more.
+        const noteText = n => String(n.text).replace(/^تغيير من ".*?" إلى "(.*)"$/, 'تغيير إلى $1');
         function setStage(id, state = FIXED_STAGES[id] ? '' : 'wait') {
             if (!currentOrder) return;
             const [oldId, oldState] = stageOf(currentOrder);
             if (oldId === id && oldState === state) return;
-            const before = statusLabel(currentOrder), now = hlc();
+            const now = hlc();
             currentOrder.status = id; currentOrder.state = state;
             currentOrder.fieldUpdatedAt = { ...currentOrder.fieldUpdatedAt, status: now, state: now };
             currentOrder.updatedAt = Date.now();
             const label = statusLabel(currentOrder), s = getStaffProfile();
             currentOrder.notes = currentOrder.notes || [];
-            currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير من "${before}" إلى "${label}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+            currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير إلى ${label}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
             renderStageControls(); renderOrderNotes(); scheduleAutoSave(true); offerStatusShare(currentOrder.notes[0].id, label);
         }
         function renderOrderEditor() {
@@ -1935,6 +1937,7 @@
                     <div class="text-slate-600">جوال: ${c.phone || '—'}</div>
                     ${c.taxNo ? `<div class="text-slate-500 text-[11px]">الضريبي: ${c.taxNo}</div>` : ''}
                     <div class="flex justify-end gap-1.5 pt-1">
+                        <button type="button" onclick="shareRecord('customers', '${c.id}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold px-2.5 py-1 rounded-lg">مشاركة</button>
                         <button type="button" onclick="openCustomerDialog('${c.id}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
                         <button type="button" onclick="deleteCustomer('${c.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">إلغاء</button>
                     </div>
@@ -2024,6 +2027,7 @@
                         </div>
                     </div>
                     <div class="flex justify-end gap-1.5 pt-1">
+                        <button type="button" onclick="shareRecord('catalog', '${it.id}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold px-2.5 py-1 rounded-lg">مشاركة</button>
                         <button type="button" onclick="openCatalogDialog('${it.id}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
                         <button type="button" onclick="deleteCatalogItem('${it.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">إلغاء</button>
                     </div>
@@ -2125,7 +2129,7 @@
             if (!wrap || !currentOrder) return;
             const list = [...(currentOrder.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0));
             if (!list.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد تحديثات مسجلة بعد.</div>`; return; }
-            wrap.innerHTML = list.map(safe).map(n => `
+            wrap.innerHTML = list.map(n => safe({ ...n, text: noteText(n) })).map(n => `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
                     <div class="flex items-start justify-between gap-2"><div class="font-bold text-slate-800">${n.to ? `<span class="text-amber-700">إلى ${n.to}:</span> ` : ''}${n.text}</div><button type="button" data-id="${n.id}" onclick="openShare(this.dataset.id)" aria-label="مشاركة" title="مشاركة" class="text-emerald-700 shrink-0 p-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button></div>
                     <div class="text-[10px] text-slate-500 mt-1">${n.byName || 'موظف'}${n.byPhone ? ` (${n.byPhone})` : ''} — ${n.dept || ''} · ${formatTime(n.at)}</div>
@@ -2232,11 +2236,35 @@
             setTimeout(() => URL.revokeObjectURL(a.href), 1500);
             showToast(`تم تنزيل ملف مزامنة ${label}.`);
         }
+        // One customer or one catalog item: readable text, its picture, and a link that adds it on the other phone.
+        async function shareRecord(store, id) {
+            const r = (store === 'customers' ? customersCache : catalogCache).find(x => x.id === id);
+            if (!r) return;
+            const { image, ...bare } = r; // a picture would make the link far too long
+            const url = (await packLink({ [store]: [bare], single: true })).replace('#z=', '#l=');
+            const unit = r.unit || 'حبة', price = v => `${formatMoney(v)} ر.س`;
+            const lines = store === 'customers'
+                ? [`العميل: ${r.name}`, r.phone && `الجوال: ${r.phone}`, r.taxNo && `الرقم الضريبي: ${r.taxNo}`]
+                : [`البند: ${r.desc}`, `السعر: ${price(r.unitPrice)} / ${unit}${r.priceIncludesVat ? ' (شامل الضريبة)' : ''}`,
+                    ...(r.tiers || []).map(t => `• ${t.qty} ${unit}: ${price(t.unitPrice)}`)];
+            const text = `${lines.filter(Boolean).join('\n')}\n\nإضافة إلى القوائم:\n${url}`;
+            const data = { text };
+            if (/^data:image\//.test(image || '')) {
+                const blob = await (await fetch(image)).blob();
+                const files = [new File([blob], `picture.${blob.type.split('/')[1]}`, { type: blob.type })];
+                if (navigator.canShare?.({ files })) data.files = files;
+            }
+            if (navigator.share) {
+                try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
+            }
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+        }
         function closeIncomingListsModal() { pendingIncomingQuickLists = null; el('incoming-lists-modal')?.classList.add('hidden'); }
         async function applyIncomingQuickLists(mode) {
             if (!pendingIncomingQuickLists) return;
             const incCust = Array.isArray(pendingIncomingQuickLists.customers) ? pendingIncomingQuickLists.customers : [];
             const incCat = Array.isArray(pendingIncomingQuickLists.catalog) ? pendingIncomingQuickLists.catalog : [];
+            if (mode === 'replace' && pendingIncomingQuickLists.single) return;
             if (mode === 'replace') {
                 if (!confirm('سيُستبدل ما في هذا الجهاز من القوائم بالقوائم الواردة. متابعة؟')) return;
                 if (incCust.length) for (const c of customersCache) await txDel('customers', c.id);
@@ -2707,8 +2735,8 @@
         function taskRows(o, noteId) {
             const notes = newestFirst(o), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to), last = notes[0];
             const rows = [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', statusLabel(o)]];
-            if (task) rows.push([`المطلوب من ${task.to}`, `${task.text} (${task.byName || 'موظف'} · ${formatTime(task.at)})`]);
-            if (last && last !== task) rows.push(['آخر تحديث', `${last.text} (${last.byName || 'موظف'})`]);
+            if (task) rows.push([`المطلوب من ${task.to}`, `${noteText(task)} (${task.byName || 'موظف'} · ${formatTime(task.at)})`]);
+            if (last && last !== task) rows.push(['آخر تحديث', `${noteText(last)} (${last.byName || 'موظف'})`]);
             return rows;
         }
         // The order travels inside the link itself, compressed, so no shared database is needed.
@@ -2753,12 +2781,12 @@
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
             const o = currentOrder, notes = newestFirst(o), note = notes.find(n => n.id === noteId);
             const head = `الطلب ${o.orderId} — ${o.customer || '—'}\nالحالة: ${statusLabel(o)}`;
-            let text;
+            let text, old = false;
             if (!note) text = taskRows(o).map(([k, v]) => `${k}: ${v}`).join('\n');
             else {
-                const old = !justAdded && (sharedIds().includes(note.id) || (note.to && notes.find(n => n.to) !== note));
-                const title = !note.to ? 'تحديث' : old ? `تذكير بتوجيه سابق (${formatTime(note.at)})` : 'توجيه';
-                text = `${title}${note.to ? ` إلى ${note.to}` : ''}: ${note.text}\n${head}\nمن: ${note.byName || 'موظف'}`;
+                old = !justAdded && (sharedIds().includes(note.id) || (note.to ? notes.find(n => n.to) : notes[0]) !== note);
+                const title = old ? `تذكير ${note.to ? 'بتوجيه' : 'بتحديث'} سابق (${formatTime(note.at)})` : note.to ? 'توجيه' : 'تحديث';
+                text = `${title}${note.to ? ` إلى ${note.to}` : ''}: ${noteText(note)}\n${head}\nمن: ${note.byName || 'موظف'}`;
             }
             const url = await packLink({ ...await orderPacket(o), _task: true, ...(note && { _note: note.id }) });
             const done = () => {
@@ -2796,18 +2824,17 @@
             const card = await orderCard(o).catch(() => null);
             const shortText = `${text}\n\nفتح الطلب:\n${shortUrl}`;
             // The customer's name is on the picture; the rest of the words go under it with the link.
-            const change = note?.text.match(/^تغيير من ".*" إلى "(.*)"$/)?.[1];
-            const caption = `${change ? `تغيير إلى ${change}\nالطلب ${o.orderId}${o.dueDate ? `\nالتسليم: ${o.dueDate}` : ''}\nمن: ${note.byName || 'موظف'}` : text}\n\nفتح الطلب:\n${shortUrl}`;
+            const change = note && !note.to ? noteText(note).match(/^تغيير إلى (.*)$/)?.[1] : '';
+            const changed = change && [old && `تذكير بتحديث سابق (${formatTime(note.at)})`, `تغيير إلى ${change}`, old && change !== statusLabel(o) && `الحالة الآن: ${statusLabel(o)}`,
+                `الطلب ${o.orderId}`, o.dueDate && `التسليم: ${o.dueDate}`, `من: ${note.byName || 'موظف'}`].filter(Boolean).join('\n');
+            const caption = `${changed || text}\n\nفتح الطلب:\n${shortUrl}`;
             const shareCard = async () => {
                 if (!card) return sendText(shortText);
-                // Copied first, in case the chat app drops the caption.
-                try { await navigator.clipboard.writeText(caption); } catch { }
                 if (!await send({ text: caption, files: [card] })) await sendText(shortText);
             };
             const options = [
                 option('للزملاء (رابط قصير)', shareCard, synced, !synced),
-                option('لمن لا مزامنة عنده (رابط كامل)', () => sendText(message), !synced),
-                option('ملف HTML مرفق', shareFile)
+                option('لمن لا مزامنة عنده (رابط كامل)', () => sendText(message), !synced)
             ];
             if (!synced) options.unshift(options.splice(1, 1)[0]);
             const preview = card && make('img', { src: URL.createObjectURL(card), alt: 'معاينة البطاقة', className: 'mx-auto w-44 rounded-xl border border-slate-200 shadow-sm' });
@@ -2817,10 +2844,9 @@
                 preview,
                 make('div', { className: 'space-y-2' }, ...options),
                 make('div', { className: 'bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-[11px] leading-5 whitespace-pre-line', textContent: [
-                    'للموظفين فقط: الرابط الكامل وملف HTML يحملان الطلب كله، ومنه سجل التحديثات. للعميل استخدم «محادثة العميل» أو عرض السعر PDF.',
+                    'للموظفين فقط: الرابط الكامل يحمل الطلب كله، ومنه سجل التحديثات. للعميل استخدم «محادثة العميل» أو عرض السعر PDF.',
                     '• الرابط القصير: يُرسل صورة الطلب وعليها اسم العميل، وتحتها النص والرابط، لمن فعّل المزامنة.' + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
-                    '• الرابط الكامل: يعمل دون مزامنة، لكن الرسالة طويلة.',
-                    '• ملف HTML: يفتح الطلب دون مزامنة. يُنسخ النص تلقائياً، فألصقه إن لم يظهر مع الملف.'
+                    '• الرابط الكامل: يعمل دون مزامنة، لكن الرسالة طويلة.'
                 ].join('\n') }));
         }
         async function showTask(id, waiting, noteId) {
@@ -2864,11 +2890,12 @@
                     const incoming = hash[1] === 'z' ? await unpackLink(hash.slice(3)) : JSON.parse(decodeURIComponent(hash.slice(6)));
                     if (incoming && incoming.orderId && !badIds(incoming) && confirm(`استيراد الطلب ${incoming.orderId} من الرابط؟`)) { const { _task, _note, ...packet } = incoming; await receivePacket(packet); await fetchAllOrders(); renderFilterChips(); renderOrdersList(); openOrder(incoming.orderId); showToast(`تم استلام الطلب ${incoming.orderId} ✅`); if (_task) await showTask(packet.id, false, _note); }
                     history.replaceState(null, '', window.location.pathname + window.location.search);
-                } else if (hash.startsWith('#lists=')) {
-                    const payload = JSON.parse(decodeURIComponent(hash.slice(7)));
+                } else if (hash.startsWith('#lists=') || hash.startsWith('#l=')) {
+                    const payload = hash[2] === '=' ? await unpackLink(hash.slice(3)) : JSON.parse(decodeURIComponent(hash.slice(7)));
                     if (payload && (Array.isArray(payload.customers) || Array.isArray(payload.catalog))) {
                         pendingIncomingQuickLists = payload;
                         el('incoming-lists-body').innerHTML = `<div>عدد العملاء الواردين: <strong>${[].concat(payload.customers || []).length}</strong></div><div>عدد البنود الواردة: <strong>${[].concat(payload.catalog || []).length}</strong></div>`;
+                        el('incoming-replace').classList.toggle('hidden', !!payload.single);
                         el('incoming-lists-modal')?.classList.remove('hidden');
                     }
                     history.replaceState(null, '', window.location.pathname + window.location.search);
