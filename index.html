@@ -1445,7 +1445,7 @@
         function openOrder(orderId) {
             const found = ordersCache.find(o => o.orderId === orderId);
             if (!found) return;
-            currentOrder = JSON.parse(JSON.stringify(found));
+            loadOrder(found);
             renderOrderEditor(); switchMainTab('editor');
         }
         function renderStageControls() {
@@ -1871,11 +1871,34 @@
             };
             if (immediate) runSave(); else autoSaveTimer = setTimeout(runSave, 500);
         }
+        // Each open order remembers how it looked when loaded or last saved. A field counts as edited
+        // only if it differs from that copy, so untouched fields keep their old dates.
+        const bases = new WeakMap();
+        function loadOrder(order) {
+            currentOrder = clone(order);
+            bases.set(currentOrder, clone(order));
+        }
+        async function writeOrder(form) {
+            await linkOrder(form);
+            const before = await getStoredOrder(form.id), base = bases.get(form) || before, now = hlc();
+            form.updatedAt = Date.now();
+            stampFields(form, base, now, ['items', 'notes', 'printFiles']);
+            for (const it of form.items || []) stampFields(it, (base.items || []).find(x => x.id === it.id) || {}, now);
+            const mine = clone(form);
+            // Changed behind the form (sync, import, another window): merge field by field.
+            const changed = !!before.id && !!base.id && JSON.stringify(before) !== JSON.stringify(base);
+            const saved = changed ? mergeRec(before, mine) : mine;
+            await putOrder(saved);
+            bases.set(form, mine);
+            // Show the merged order, unless more was typed meanwhile (the next save merges again).
+            if (changed && currentOrder === form && JSON.stringify(form) === JSON.stringify(mine)) { loadOrder(saved); renderOrderEditor(); }
+        }
+        let saving = Promise.resolve();
         async function saveCurrentOrder(notify = false) {
-            if (!currentOrder) return;
-            currentOrder.updatedAt = Date.now();
-            await stampOrder(currentOrder);
-            await putOrder(currentOrder);
+            const form = currentOrder;
+            if (!form) return;
+            const run = () => writeOrder(form);
+            await (saving = saving.then(run, run));
             await fetchAllOrders();
             renderFilterChips(); renderOrdersList();
             if (notify) showToast('تم الحفظ');
@@ -1953,8 +1976,25 @@
             el('cust-dlg-rename-btn')?.classList.toggle('hidden', !existing);
             el('cust-dlg-phone').value = existing ? (existing.phone || '') : '';
             el('cust-dlg-tax').value = existing ? (existing.taxNo || '') : '';
+            customerShown = customerForm();
             el('customer-dialog-modal')?.classList.remove('hidden');
         }
+        // What each dialog showed when opened: only fields changed since then are written,
+        // over the record as it is now, so a change that arrived meanwhile is kept.
+        let customerShown = {}, catalogShown = {};
+        const customerForm = () => ({
+            image: customerDialogImage,
+            phone: (el('cust-dlg-phone')?.value || '').trim(),
+            taxNo: (el('cust-dlg-tax')?.value || '').trim()
+        });
+        const catalogForm = () => ({
+            unit: (el('cat-dlg-unit')?.value || '').trim() || 'حبة',
+            unitPrice: parseFloat(el('cat-dlg-price')?.value) || 0,
+            priceIncludesVat: !!el('cat-dlg-vat')?.checked,
+            image: catalogDialogImage || '',
+            tiers: catalogDialogTiers.filter(t => t.qty > 0).sort((a, b) => a.qty - b.qty).map(t => ({ ...t }))
+        });
+        const edited = (form, shown) => Object.fromEntries(Object.entries(form).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(shown[k])));
         async function saveCustomerFromDialog() {
             try {
                 if (document.activeElement) document.activeElement.blur();
@@ -1966,10 +2006,10 @@
                 const name = (existing?.name || el('cust-dlg-name')?.value || '').trim();
                 if (!name) return showToast('اسم العميل مطلوب.');
                 if (!existing && customersCache.some(c => norm(c.name) === norm(name))) return showToast('اسم العميل موجود مسبقاً.');
+                const current = existing && (await txAll('customers')).find(c => c.id === existing.id);
                 const ok = await saveRow('customers', {
-                    ...existing, id: existing?.id || uid('CU'), name, image: customerDialogImage,
-                    phone: (el('cust-dlg-phone')?.value || '').trim(),
-                    taxNo: (el('cust-dlg-tax')?.value || '').trim(),
+                    ...(current || { id: uid('CU'), name }),
+                    ...(current ? edited(customerForm(), customerShown) : customerForm()),
                     updatedAt: Date.now()
                 });
                 if (!ok) return showToast('تعذّر حفظ العميل في قاعدة البيانات.');
@@ -2048,6 +2088,7 @@
             catalogDialogTiers = Array.isArray(existing?.tiers) ? existing.tiers.map(t => ({ id: t.id, qty: Number(t.qty) || 0, unitPrice: Number(t.unitPrice) || 0 })) : [];
             renderCatalogDialogImage();
             renderCatalogDialogTiers();
+            catalogShown = catalogForm();
             el('catalog-dialog-modal')?.classList.remove('hidden');
         }
         function renderCatalogDialogImage() {
@@ -2097,15 +2138,10 @@
                 const desc = (existing?.desc || el('cat-dlg-desc')?.value || '').trim();
                 if (!desc) return showToast('وصف البند مطلوب.');
                 if (!existing && catalogCache.some(c => norm(c.desc) === norm(desc))) return showToast('وصف البند موجود مسبقاً.');
-                await saveRow('catalog', {
-                    ...existing, id: existing?.id || uid('CA'),
-                    desc, unit: (el('cat-dlg-unit')?.value || '').trim() || 'حبة',
-                    unitPrice: parseFloat(el('cat-dlg-price')?.value) || 0,
-                    priceIncludesVat: !!el('cat-dlg-vat')?.checked,
-                    image: catalogDialogImage || '',
-                    tiers: catalogDialogTiers.filter(t => t.qty > 0).sort((a, b) => a.qty - b.qty).map(t => ({ ...t, id: t.id || uid('TR') })),
-                    updatedAt: Date.now()
-                });
+                const current = existing && (await txAll('catalog')).find(c => c.id === existing.id);
+                const changes = current ? edited(catalogForm(), catalogShown) : catalogForm();
+                if (changes.tiers) changes.tiers = changes.tiers.map(t => ({ ...t, id: t.id || uid('TR') }));
+                await saveRow('catalog', { ...(current || { id: uid('CA'), desc }), ...changes, updatedAt: Date.now() });
                 await fetchCatalog();
                 el('catalog-dialog-modal')?.classList.add('hidden');
                 renderCatalogTab();
@@ -2213,6 +2249,7 @@
                         else if (scope === 'catalog' && item?.desc) { await receive('catalog', item); count++; }
                     }
                     await Promise.all([fetchAllOrders(), fetchCustomers(), fetchCatalog()]);
+                    await reloadOpenOrder();
                     renderFilterChips(); renderOrdersList(); renderCustomersTab(); renderCatalogTab();
                     showToast(`تم استيراد ${count} سجل بنجاح ✅`);
                 } catch { showToast('ملف غير صالح.'); }
@@ -2609,6 +2646,17 @@
             await Promise.all([fetchCustomers(), fetchCatalog()]);
         }
 
+        // After an import, the order on screen must be the merged one; saving the old copy would undo the import.
+        async function reloadOpenOrder() {
+            if (!currentOrder) return;
+            const stored = ordersCache.find(o => sameId(o, currentOrder.id));
+            if (stored) { loadOrder(stored); return renderOrderEditor(); }
+            // Deleted by the imported file (an order not saved yet is left alone).
+            if ((await txAll('settings')).some(x => x.key === 'del:' + currentOrder.id)) {
+                clearTimeout(autoSaveTimer); currentOrder = null; switchMainTab('orders');
+            }
+        }
+
         // Full sync as JSON in a .txt file.
         async function buildSync() {
             const deleted = (await txAll('settings')).filter(x => x.key.startsWith('del:')).map(x => x.key);
@@ -2627,6 +2675,7 @@
             }
             for (const store of ['customers', 'catalog', 'orders']) for (const r of data[store] || []) await receive(store, r);
             await Promise.all([fetchAllOrders(), fetchCustomers(), fetchCatalog()]);
+            await reloadOpenOrder();
             renderFilterChips(); renderOrdersList(); renderCustomersTab(); renderCatalogTab();
             showToast('تمت المزامنة ✅');
         }
@@ -2896,7 +2945,7 @@
             const notes = newestFirst(order), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to);
             const add = async text => {
                 const s = getStaffProfile();
-                currentOrder = clone((await txAll('orders')).find(o => o.id === order.id));
+                loadOrder((await txAll('orders')).find(o => o.id === order.id));
                 const nid = uid('NT');
                 (currentOrder.notes = currentOrder.notes || []).unshift({ id: nid, text, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
                 await saveCurrentOrder(false); renderOrderEditor(); showToast('تم التسجيل'); await openShare(nid, true);
@@ -2942,6 +2991,8 @@
 
         window.onload = async () => {
             await initDB();
+            // Ask the phone to keep this data even when its space runs low.
+            navigator.storage?.persist?.().catch(() => {});
             await Promise.all([fetchAllOrders(), fetchCustomers(), fetchCatalog(), loadSettingsFromDB()]);
             updateStaffProfileButton(); renderFilterChips(); renderOrdersList();
             await checkIncomingHash();

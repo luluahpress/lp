@@ -23,38 +23,83 @@
         for (const c of text.replace(/"updatedAt":\d+,?/g, '')) h = (h * 31 + c.codePointAt(0)) | 0;
         return h + ':' + text.length;
     }
+    // Pictures travel as messages of their own, each once; a record carries only "img:<hash>" in their place.
+    // Both sides keep them in the settings store under that key. The records on the phone are unchanged.
+    const imageRow = key => new Promise(ok => {
+        const r = db.transaction('settings').objectStore('settings').get(key);
+        r.onsuccess = () => ok(r.result?.data); r.onerror = () => ok();
+    });
+    async function refOf(data) {
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+        return 'img:' + Array.from(new Uint8Array(hash).slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+    }
+    async function pack(packet) {
+        const images = new Map();
+        const walk = async v => {
+            if (Array.isArray(v)) return Promise.all(v.map(walk));
+            if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await walk(x)])));
+            if (typeof v !== 'string' || !v.startsWith('data:image/')) return v;
+            const ref = await refOf(v);
+            images.set(ref, v);
+            return ref;
+        };
+        return { data: JSON.stringify(await walk(packet)), images };
+    }
+    // Puts the pictures back. A missing one is left out, so the picture already here is not touched.
+    async function unpack(v) {
+        if (Array.isArray(v)) return Promise.all(v.map(unpack));
+        if (v && typeof v === 'object') {
+            const entries = await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await unpack(x)]));
+            return Object.fromEntries(entries.filter(([, x]) => x !== undefined));
+        }
+        return typeof v === 'string' && /^img:[0-9a-f]{32}$/.test(v) ? imageRow(v) : v;
+    }
     // A queued key is an order id, or "customers|id", "catalog|id", "del|id".
     async function packetOf(key) {
         const [kind, id] = key.includes('|') ? key.split('|') : ['orders', key];
-        if (kind === 'company') return companyShared.updatedAt ? JSON.stringify({ _type: 'company', rec: companyShared }) : null;
-        if (kind === 'del') return JSON.stringify({ _type: 'del', id });
+        if (kind === 'company') return companyShared.updatedAt ? pack({ _type: 'company', rec: companyShared }) : null;
+        if (kind === 'del') return pack({ _type: 'del', id });
         if (kind === 'orders') {
             const order = (await txAll('orders')).find(o => sameId(o, id));
-            return order ? JSON.stringify(await orderPacket(order, true)) : null;
+            return order ? pack(await orderPacket(order, true)) : null;
         }
         const found = (await txAll(kind)).find(r => r.id === id);
         if (!found) return null;
         const { image, ...rest } = found;
         const rec = image !== undefined && image.length <= 60000 ? found : rest;
-        return JSON.stringify({ _type: 'record', store: kind, rec });
+        return pack({ _type: 'record', store: kind, rec });
     }
     const keyOf = (id, kind) => !kind || kind === 'orders' ? id : `${kind}|${id}`;
     function status(text) { if (button) button.textContent = text; }
 
-    async function flush() {
+    const send = data => fs.addDoc(fs.collection(database, 'messages'), { data, device, by: user.email, at: fs.serverTimestamp() });
+    async function flushOnce() {
         if (!user) return;
         for (const id of [...pending]) {
-            const data = await packetOf(id);
-            const mark = data && fingerprint(data);
-            if (!data || sent[id] === mark) { pending.delete(id); savePending(); continue; }
+            const packed = await packetOf(id);
+            const mark = packed && fingerprint(packed.data);
+            if (!packed || sent[id] === mark) { pending.delete(id); savePending(); continue; }
+            const { data, images } = packed;
             if (data.length > 300000) { showToast('السجل أكبر من أن يُرسل.'); pending.delete(id); savePending(); continue; }
+            // Pictures first, so the other phone has them when the record arrives.
+            const writes = [], added = [];
+            for (const [ref, image] of images) {
+                if (sent[ref]) continue;
+                const message = JSON.stringify({ _type: 'image', id: ref, data: image });
+                if (message.length > 300000) continue;
+                await txPut('settings', { key: ref, data: image });
+                sent[ref] = 1; added.push(ref); writes.push(send(message));
+            }
             sent[id] = mark; store('sent', sent);
-            // Not awaited: offline, Firestore keeps the message and sends it later.
-            fs.addDoc(fs.collection(database, 'messages'), { data, device, by: user.email, at: fs.serverTimestamp() })
+            writes.push(send(data));
+            // Not awaited: offline, Firestore keeps the messages and sends them later.
+            Promise.all(writes)
                 .then(() => { pending.delete(id); savePending(); })
-                .catch(e => { delete sent[id]; store('sent', sent); showToast('تعذر الإرسال: ' + e.code); });
+                .catch(e => { for (const key of [id, ...added]) delete sent[key]; store('sent', sent); showToast('تعذر الإرسال: ' + e.code); });
         }
     }
+    let flushing = Promise.resolve();
+    const flush = () => flushing = flushing.then(flushOnce, flushOnce);
     window.cloudReady = () => !!user;
     window.cloudQueue = (id, kind) => {
         if (!id) return;
@@ -64,8 +109,8 @@
 
     async function settle(key) {
         if (pending.has(key)) return;
-        const data = await packetOf(key);
-        if (data) { sent[key] = fingerprint(data); store('sent', sent); }
+        const packed = await packetOf(key);
+        if (packed) { sent[key] = fingerprint(packed.data); store('sent', sent); }
     }
     function redraw() { renderFilterChips(); renderOrdersList(); renderCustomersTab(); renderCatalogTab(); }
     // Once per phone: offer everything already stored, so nothing entered earlier is left behind.
@@ -73,11 +118,31 @@
         if (load('backfill', false)) return;
         for (const kind of ['customers', 'catalog', 'orders']) for (const r of await txAll(kind)) pending.add(keyOf(r.id, kind));
         for (const x of await txAll('settings')) if (x.key.startsWith('del:')) pending.add(keyOf(x.key.slice(4), 'del'));
+        pending.add(keyOf('company', 'company'));
         savePending(); store('backfill', true);
 
     }
 
-    async function apply(packet) {
+    // The id of the oldest message names the shared database. If it is gone, the database was
+    // emptied, so this phone offers everything it holds once more (pictures included).
+    async function checkStore() {
+        const q = fs.query(fs.collection(database, 'messages'), fs.orderBy('at'), fs.limit(1));
+        const first = (await fs.getDocsFromServer(q)).docs[0]?.id || '';
+        const known = load('store', '');
+        if (known && first !== known) {
+            for (const key of Object.keys(sent)) delete sent[key];
+            store('sent', sent); store('backfill', false);
+        }
+        store('store', first);
+    }
+
+    async function apply(message) {
+        if (message._type === 'image') {
+            if (!/^img:[0-9a-f]{32}$/.test(message.id) || !String(message.data).startsWith('data:image/')) return;
+            await txPut('settings', { key: message.id, data: message.data });
+            sent[message.id] = 1; return store('sent', sent);
+        }
+        const packet = await unpack(message);
         if (packet._type === 'company') {
             await receiveCompany(packet.rec);
             return settle(keyOf('company', 'company'));
@@ -101,17 +166,24 @@
         if (open) {
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
             // Saving an unchanged order must not send it back.
-            const data = await packetOf(currentOrder.id);
-            if (data && sent[currentOrder.id] === fingerprint(data)) { pending.delete(currentOrder.id); savePending(); }
+            const packed = await packetOf(currentOrder.id);
+            if (packed && sent[currentOrder.id] === fingerprint(packed.data)) { pending.delete(currentOrder.id); savePending(); }
         }
         await receivePacket(packet);
         await fetchAllOrders();
         const order = ordersCache.find(o => sameId(o, packet.id));
-        if (order && open) { currentOrder = order; renderOrderEditor(); }
+        if (order && open) { loadOrder(order); renderOrderEditor(); }
         if (order) await settle(order.id);
         redraw();
     }
 
+    // An update that cannot be merged is set aside and tried again at the next start,
+    // so one bad message does not hold back everything after it.
+    async function retrySetAside() {
+        for (const row of (await txAll('settings')).filter(x => String(x.key).startsWith('bad:'))) {
+            try { await apply(JSON.parse(row.data)); await txDel('settings', row.key); } catch (e) { console.error(e); }
+        }
+    }
     function listen() {
         const since = fs.Timestamp.fromMillis(load('cursor', 0));
         const q = fs.query(fs.collection(database, 'messages'), fs.where('at', '>', since), fs.orderBy('at'));
@@ -122,7 +194,13 @@
                 if (change.type === 'removed' || m.device === device || !m.at) continue;
                 chain = chain.then(async () => {
                     if (failed) return;
-                    await apply(JSON.parse(m.data));
+                    try { await apply(JSON.parse(m.data)); }
+                    catch (e) {
+                        console.error(e);
+                        // If it cannot even be kept (storage full), this throws and the cursor stays.
+                        await txPut('settings', { key: `bad:${m.at.toMillis()}-${m.device}`, data: m.data });
+                        showToast('تعذر دمج تحديث وارد، وسيعاد لاحقاً.');
+                    }
                     store('cursor', m.at.toMillis());
                 }).catch(e => { failed = true; console.error(e); showToast('تعذر دمج تحديث وارد.'); });
             }
@@ -143,7 +221,7 @@
             au.onAuthStateChanged(auth, u => {
                 user = u; stop?.(); stop = null;
                 status(u ? `متصل: ${u.email} (اضغط للخروج)` : 'تسجيل الدخول للمزامنة');
-                if (u) { listen(); backfill().then(flush); }
+                if (u) { chain = chain.then(retrySetAside).catch(e => console.error(e)); listen(); checkStore().catch(e => console.error(e)).then(backfill).then(flush); }
             });
             button.onclick = async () => {
                 try {
