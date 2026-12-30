@@ -2722,6 +2722,32 @@
             return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
         }
         const sharedIds = () => { try { return JSON.parse(localStorage.getItem('luluah-lp-shared')) || []; } catch { return []; } };
+        // One picture for the order, with the customer's name on a strip over them.
+        async function orderCard(o) {
+            const load = src => new Promise(done => {
+                if (!/^data:image\//.test(src || '')) return done(null);
+                const img = new Image(); img.onload = () => done(img); img.onerror = () => done(null); img.src = src;
+            });
+            // The order's picture, else the customer's, else the first item's.
+            const picture = await load(o.image || customerImage(o) || (o.items || []).find(i => !i.deleted && i.image)?.image);
+            // The app's own font must be loaded before the canvas can use it.
+            try { await Promise.race([document.fonts.load('900 48px Cairo', 'عميل ORD 1'), new Promise(r => setTimeout(r, 1500))]); } catch { }
+            const W = 800, H = picture ? Math.round(W * Math.min(1.25, Math.max(0.6, picture.height / picture.width))) : 420;
+            const canvas = make('canvas', { width: W, height: H }), ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+            if (picture) {
+                const k = Math.min(W / picture.width, H / picture.height), w = picture.width * k, h = picture.height * k;
+                ctx.drawImage(picture, (W - w) / 2, (H - h) / 2, w, h);
+            }
+            // See-through, so the strip hides nothing completely.
+            ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            const strip = picture ? 110 : H, top = H - strip;
+            ctx.fillStyle = picture ? 'rgba(10, 54, 76, 0.82)' : '#0a364c'; ctx.fillRect(0, top, W, strip);
+            ctx.fillStyle = '#fff'; ctx.font = '900 48px Cairo, sans-serif';
+            ctx.fillText(o.customer || 'عميل غير محدد', W / 2, top + strip / 2, W - 40);
+            const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
+            return new File([blob], `${o.orderId}.jpg`, { type: 'image/jpeg' });
+        }
         async function openShare(noteId, justAdded) {
             if (!currentOrder) return;
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
@@ -2767,19 +2793,32 @@
             // One large button for the usual choice; the other two stay smaller.
             const option = (label, onclick, main, off) => make('button', { type: 'button', textContent: label, onclick, disabled: off,
                 className: `w-full rounded-xl font-extrabold ${main ? 'text-sm py-3.5 bg-emerald-600 text-white' : 'text-xs py-2.5 bg-white border border-slate-300 text-slate-800'}${off ? ' opacity-40' : ''}` });
+            const card = await orderCard(o).catch(() => null);
+            const shortText = `${text}\n\nفتح الطلب:\n${shortUrl}`;
+            // The customer's name is on the picture; the rest of the words go under it with the link.
+            const change = note?.text.match(/^تغيير من ".*" إلى "(.*)"$/)?.[1];
+            const caption = `${change ? `تغيير إلى ${change}\nالطلب ${o.orderId}${o.dueDate ? `\nالتسليم: ${o.dueDate}` : ''}\nمن: ${note.byName || 'موظف'}` : text}\n\nفتح الطلب:\n${shortUrl}`;
+            const shareCard = async () => {
+                if (!card) return sendText(shortText);
+                // Copied first, in case the chat app drops the caption.
+                try { await navigator.clipboard.writeText(caption); } catch { }
+                if (!await send({ text: caption, files: [card] })) await sendText(shortText);
+            };
             const options = [
-                option('للزملاء (رابط قصير)', () => sendText(`${text}\n\nفتح الطلب:\n${shortUrl}`), synced, !synced),
+                option('للزملاء (رابط قصير)', shareCard, synced, !synced),
                 option('لمن لا مزامنة عنده (رابط كامل)', () => sendText(message), !synced),
                 option('ملف HTML مرفق', shareFile)
             ];
             if (!synced) options.unshift(options.splice(1, 1)[0]);
+            const preview = card && make('img', { src: URL.createObjectURL(card), alt: 'معاينة البطاقة', className: 'mx-auto w-44 rounded-xl border border-slate-200 shadow-sm' });
             openPanel(make('div', { className: 'bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2' },
                     make('div', { className: 'font-bold text-sm whitespace-pre-wrap', textContent: text }),
                     uiButton('📋 نسخ النص', copy)),
+                preview,
                 make('div', { className: 'space-y-2' }, ...options),
                 make('div', { className: 'bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-[11px] leading-5 whitespace-pre-line', textContent: [
                     'للموظفين فقط: الرابط الكامل وملف HTML يحملان الطلب كله، ومنه سجل التحديثات. للعميل استخدم «محادثة العميل» أو عرض السعر PDF.',
-                    '• الرابط القصير: لمن فعّل المزامنة، ويفتح الطلب من بيانات جهازه.' + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
+                    '• الرابط القصير: يُرسل صورة الطلب وعليها اسم العميل، وتحتها النص والرابط، لمن فعّل المزامنة.' + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
                     '• الرابط الكامل: يعمل دون مزامنة، لكن الرسالة طويلة.',
                     '• ملف HTML: يفتح الطلب دون مزامنة. يُنسخ النص تلقائياً، فألصقه إن لم يظهر مع الملف.'
                 ].join('\n') }));
