@@ -833,7 +833,7 @@
             const current = new Map(stageList().map(x => [x.id, x]));
             for (const draft of values.stages || []) {
                 for (const k of ['name', 'dept', 'pos', 'hidden']) {
-                    if (current.get(draft.id)?.[k] === draft[k]) continue;
+                    if (draft[k] === undefined || current.get(draft.id)?.[k] === draft[k]) continue;
                     const key = `stage:${draft.id}`;
                     put(next[key] = { ...next[key] }, k, draft[k], undefined, `${key}.${k}`);
                 }
@@ -975,6 +975,32 @@
             if (el('company-default-terms-input')) el('company-default-terms-input').value = c.defaultTerms || '';
             renderStampPreview();
             el('staff-profile-modal').classList.remove('hidden');
+            settingsShown = companyForm();
+        }
+        // The shared part of the settings form, as it stands.
+        let settingsShown = null;
+        function companyForm() {
+            const value = id => (el(id)?.value || '').trim();
+            const info = (id, key) => value(id) || (key === 'defaultTerms' ? '' : DEFAULT_COMPANY_INFO[key]);
+            return {
+                bankAccount: value('staff-bank-input'), locationUrl: value('staff-location-input'), workshopUrl: value('staff-workshop-input'),
+                companyInfo: {
+                    nameAr: info('company-name-ar-input', 'nameAr'), nameEn: info('company-name-en-input', 'nameEn'), website: info('company-website-input', 'website'),
+                    unifiedNo: info('company-unified-no-input', 'unifiedNo'), address: info('company-address-input', 'address'), defaultTerms: info('company-default-terms-input', 'defaultTerms')
+                },
+                stages: stageChanges()
+            };
+        }
+        // Only what the user changed since the form was opened is shared. Data that arrived meanwhile,
+        // or that this phone has not received yet, is never replaced by what the form happened to show.
+        function companyEdits(before, now) {
+            const changed = (a, b) => Object.fromEntries(Object.entries(b).filter(([k, v]) => a?.[k] !== v));
+            const { companyInfo, stages, ...plain } = now, old = new Map((before?.stages || []).map(x => [x.id, x]));
+            return {
+                ...changed(before, plain),
+                companyInfo: changed(before?.companyInfo, companyInfo),
+                stages: stages.map(x => ({ id: x.id, ...changed(old.get(x.id), x) }))
+            };
         }
         async function saveStaffProfile() {
             const name = el('staff-name-input').value.trim();
@@ -992,7 +1018,7 @@
             };
             staffProfileCache = { name: name || phone, phone, bankAccount, locationUrl, companyInfo, imageSize: Number(el('image-size-input').value) || 240 };
             await txPut('settings', { key: 'staffProfile', value: staffProfileCache, updatedAt: Date.now() });
-            await saveCompany({ stages: stageChanges(), bankAccount, locationUrl, workshopUrl: el('staff-workshop-input').value.trim(), companyInfo, stamp: companyStampDataUrl || '' });
+            await saveCompany(companyEdits(settingsShown, companyForm()));
             updateStaffProfileButton();
             renderFilterChips(); renderOrdersList(); renderStageControls();
             el('staff-profile-modal').classList.add('hidden');
