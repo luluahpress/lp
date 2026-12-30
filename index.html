@@ -1463,7 +1463,7 @@
         }
         // Moving to another stage starts it as waiting.
         // Older status notes also named the previous status; it is not shown any more.
-        const noteText = n => String(n.text).replace(/^تغيير من ".*?" إلى "(.*)"$/, 'تغيير إلى $1');
+        const noteText = n => String(n.text).replace(/^تغيير (?:من ".*?" )?إلى "?(.*?)"?$/, 'تغيير إلى "$1"');
         function setStage(id, state = FIXED_STAGES[id] ? '' : 'wait') {
             if (!currentOrder) return;
             const [oldId, oldState] = stageOf(currentOrder);
@@ -1474,7 +1474,7 @@
             currentOrder.updatedAt = Date.now();
             const label = statusLabel(currentOrder), s = getStaffProfile();
             currentOrder.notes = currentOrder.notes || [];
-            currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير إلى ${label}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+            currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير إلى "${label}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
             renderStageControls(); renderOrderNotes(); scheduleAutoSave(true); offerStatusShare(currentOrder.notes[0].id, label);
         }
         function renderOrderEditor() {
@@ -2859,8 +2859,8 @@
             const card = await orderCard(o).catch(() => null);
             const shortText = `${text}\n\nفتح الطلب:\n${shortUrl}`;
             // The customer's name is on the picture; the rest of the words go under it with the link.
-            const change = note && !note.to ? noteText(note).match(/^تغيير إلى (.*)$/)?.[1] : '';
-            const changed = change && [old && `تذكير بتحديث سابق (${formatTime(note.at)})`, `تغيير إلى ${change}`, old && change !== statusLabel(o) && `الحالة الآن: ${statusLabel(o)}`,
+            const change = note && !note.to ? noteText(note).match(/^تغيير إلى "(.*)"$/)?.[1] : '';
+            const changed = change && [old && `تذكير بتحديث سابق (${formatTime(note.at)})`, `تغيير إلى "${change}"`, old && change !== statusLabel(o) && `الحالة الآن: ${statusLabel(o)}`,
                 `الطلب ${o.orderId}`, o.dueDate && `التسليم: ${o.dueDate}`, `من: ${note.byName || 'موظف'}`].filter(Boolean).join('\n');
             const caption = `${changed || text}\n\nفتح الطلب:\n${shortUrl}`;
             const shareCard = async () => {
