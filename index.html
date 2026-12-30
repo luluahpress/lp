@@ -1520,7 +1520,7 @@
             currentOrder.vatInclusive = next;
             (currentOrder.items || []).forEach(it => {
                 if (!it.deleted && Number(it.unitPrice) > 0) {
-                    it.unitPrice = Math.round(adjustPriceForVat(it.unitPrice, prev, next) * 10000) / 10000;
+                    it.unitPrice = Math.round(adjustPriceForVat(it.unitPrice, prev, next) * 1e6) / 1e6;
                     it.updatedAt = Date.now();
                 }
             });
@@ -1614,8 +1614,19 @@
             const existing = catalogCache.find(c => sameId(c, id));
             const qty = Number(it.qty) || 0, typed = Number(it.unitPrice) || 0;
             const inclusive = existing?.priceIncludesVat ?? !!currentOrder.vatInclusive;
-            const price = Math.round(adjustPriceForVat(typed, currentOrder.vatInclusive, inclusive) * 10000) / 10000;
+            const price = Math.round(adjustPriceForVat(typed, currentOrder.vatInclusive, inclusive) * 1e6) / 1e6;
             const tiers = (existing?.tiers || []).map(t => ({ ...t }));
+            // Say what disagrees with the saved item before anything is changed.
+            const stored = qty > 0 && price > 0 ? tiers.find(t => Number(t.qty) === qty) : null;
+            const priceDiffers = !!stored && Math.abs(stored.unitPrice - price) > 0.0001;
+            const vatDiffers = !!existing && !!currentOrder.vatInclusive !== inclusive;
+            if (priceDiffers || (vatDiffers && price > 0 && !stored)) {
+                const basis = v => v ? 'شامل الضريبة' : 'دون الضريبة', num = v => Number(v.toFixed(4));
+                const lines = [];
+                if (priceDiffers) lines.push(`الكمية ${qty} محفوظة مسبقاً.`, `السعر المحفوظ: ${num(stored.unitPrice)}`, `السعر الجديد: ${num(price)} (${basis(inclusive)})`);
+                if (vatDiffers) lines.push(`الضريبة: البند محفوظ «${basis(inclusive)}»، والطلب «${basis(currentOrder.vatInclusive)}».`, `أدخلت ${num(typed)} فيُحفظ ${num(price)}.`);
+                if (!confirm(`${lines.join('\n')}\n\n${priceDiffers ? 'هل تستبدل السعر المحفوظ؟' : 'هل تحفظ الكمية الجديدة؟'}`)) return;
+            }
             if (qty > 0 && price > 0) {
                 const same = tiers.find(t => Number(t.qty) === qty);
                 if (same) same.unitPrice = price; else tiers.push({ id: uid('TR'), qty, unitPrice: price });
@@ -1672,7 +1683,7 @@
         function catalogPrice(c, qty) {
             const tier = [...(c.tiers || [])].sort((a, b) => a.qty - b.qty).filter(t => t.qty <= qty).pop();
             const price = adjustPriceForVat(tier ? tier.unitPrice : c.unitPrice, c.priceIncludesVat, currentOrder.vatInclusive);
-            return Math.round(price * 10000) / 10000;
+            return Math.round(price * 1e6) / 1e6;
         }
         function applyCatalogItem(idx, id) {
             const it = currentOrder?.items?.[idx], c = catalogCache.find(x => x.id === id);
@@ -2015,12 +2026,27 @@
             const list = el('cat-dlg-tiers-list');
             if (!list) return;
             if (!catalogDialogTiers.length) { list.innerHTML = `<div class="text-[11px] text-slate-400">لا توجد تفريعات كميات مضافة.</div>`; return; }
-            list.innerHTML = catalogDialogTiers.map((t, i) => `
-                <div class="grid grid-cols-12 gap-2 items-center">
-                    <input type="number" min="1" step="1" value="${t.qty ?? 100}" oninput="catalogDialogTiers[${i}].qty=parseFloat(this.value)||0" placeholder="الكمية" class="col-span-5 text-xs border border-slate-300 rounded-lg px-2.5 py-1.5">
-                    <input type="number" min="0" step="0.01" value="${t.unitPrice ?? 0}" oninput="catalogDialogTiers[${i}].unitPrice=parseFloat(this.value)||0" placeholder="السعر الفردي" class="col-span-5 text-xs border border-slate-300 rounded-lg px-2.5 py-1.5">
-                    <button type="button" onclick="catalogDialogTiers.splice(${i},1);renderCatalogDialogTiers()" class="col-span-2 text-rose-600 hover:bg-rose-50 font-bold text-xs py-1.5 rounded-lg">×</button>
+            const cls = 'min-w-0 text-xs border border-slate-300 rounded-lg px-2 py-1.5';
+            const head = `<div class="grid grid-cols-12 gap-1.5 text-[10px] font-bold text-slate-500"><span class="col-span-3">الكمية</span><span class="col-span-4">السعر الفردي</span><span class="col-span-4">الإجمالي</span></div>`;
+            list.innerHTML = head + catalogDialogTiers.map((t, i) => `
+                <div class="grid grid-cols-12 gap-1.5 items-center">
+                    <input type="number" min="1" step="1" value="${t.qty ?? 100}" oninput="editDialogTier(${i}, 'qty', this)" aria-label="الكمية" class="col-span-3 ${cls}">
+                    <input type="number" min="0" step="any" value="${t.unitPrice ?? 0}" oninput="editDialogTier(${i}, 'unit', this)" aria-label="السعر الفردي" data-unit class="col-span-4 ${cls}">
+                    <input type="number" min="0" step="any" value="${tierTotal(t)}" oninput="editDialogTier(${i}, 'total', this)" aria-label="الإجمالي" data-total class="col-span-4 ${cls}">
+                    <button type="button" onclick="catalogDialogTiers.splice(${i},1);renderCatalogDialogTiers()" class="col-span-1 text-rose-600 hover:bg-rose-50 font-bold text-sm py-1.5 rounded-lg">×</button>
                 </div>`).join('');
+        }
+        // The total is only a helper on screen; the unit price is what gets saved.
+        const tierTotal = t => Math.round((Number(t.qty) || 0) * (Number(t.unitPrice) || 0) * 100) / 100;
+        function editDialogTier(i, field, input) {
+            const t = catalogDialogTiers[i], row = input.parentElement, value = parseFloat(input.value) || 0;
+            if (!t) return;
+            if (field === 'total') {
+                if (t.qty > 0) row.querySelector('[data-unit]').value = t.unitPrice = Math.round(value / t.qty * 1e6) / 1e6;
+                return;
+            }
+            t[field === 'qty' ? 'qty' : 'unitPrice'] = value;
+            row.querySelector('[data-total]').value = tierTotal(t);
         }
         async function attachCatalogDialogImage(input) {
             const file = input.files?.[0]; input.value = '';
