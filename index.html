@@ -1118,6 +1118,7 @@
         }
 
         function switchMainTab(tab) {
+            closeStatusShare();
             if (tab === 'editor' && !currentOrder) { createNewOrder(); return; }
             ['orders', 'editor', 'customers', 'catalog'].forEach(t => {
                 el(`${t}-tab-view`)?.classList.toggle('hidden', t !== tab);
@@ -1728,6 +1729,18 @@
             renderFilterChips(); renderOrdersList();
             if (notify) showToast('تم الحفظ');
         }
+        // A short, ignorable offer to share a status change.
+        let statusBarTimer = null;
+        const closeStatusShare = () => { clearTimeout(statusBarTimer); el('status-share-bar')?.remove(); };
+        function offerStatusShare(noteId, label) {
+            closeStatusShare();
+            const orderId = currentOrder.id;
+            document.body.append(make('div', { id: 'status-share-bar', className: 'fixed bottom-20 left-3 right-3 z-40 flex items-center justify-between gap-3 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3' },
+                make('span', { className: 'text-xs font-bold', textContent: `تغيّرت الحالة إلى: ${label}` }),
+                make('button', { type: 'button', textContent: 'مشاركة', className: 'bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl',
+                    onclick: () => { closeStatusShare(); if (currentOrder?.id === orderId) openShare(noteId, true); } })));
+            statusBarTimer = setTimeout(closeStatusShare, 8000);
+        }
         function onOrderFieldChange(field, value) {
             if (!currentOrder) return;
             const prevValue = currentOrder[field];
@@ -1742,7 +1755,7 @@
                 const s = getStaffProfile();
                 currentOrder.notes = currentOrder.notes || [];
                 currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير من "${oldLabel}" إلى "${newLabel}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
-                renderOrderNotes(); scheduleAutoSave(true); return;
+                renderOrderNotes(); scheduleAutoSave(true); offerStatusShare(currentOrder.notes[0].id, newLabel); return;
             }
             scheduleAutoSave();
         }
