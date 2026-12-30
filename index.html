@@ -133,12 +133,14 @@
                     <div>
                         <div class="text-sm sm:text-base font-extrabold text-[#0a364c]" id="editor-order-title">طلب جديد</div>
                         <div class="text-[11px] text-slate-500 font-semibold" id="editor-order-meta">—</div>
+                        <button type="button" id="editor-order-source" class="hidden text-[11px] font-bold text-sky-700 underline" onclick="openOrder(this.dataset.order)"></button>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-1.5 items-center">
                     <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl">✓ حفظ تلقائي</span>
                     <button type="button" onclick="openShare()" title="مشاركة الطلب" aria-label="مشاركة الطلب" class="bg-emerald-600 text-white px-3 py-2 rounded-xl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>
-                    <button type="button" onclick="duplicateOrder()" class="bg-slate-100 hover:bg-slate-200 text-[#0a364c] border border-slate-200 text-xs font-extrabold px-3 py-2 rounded-xl">📋 نسخة جديدة</button>
+                    <button type="button" onclick="duplicateOrder()" class="bg-slate-100 hover:bg-slate-200 text-[#0a364c] border border-slate-200 text-xs font-extrabold px-3 py-2 rounded-xl">🔁 إعادة طلب</button>
+                    <button type="button" onclick="duplicateOrder(null, true)" class="bg-slate-100 hover:bg-slate-200 text-[#0a364c] border border-slate-200 text-xs font-extrabold px-3 py-2 rounded-xl">📋 استخدام كقالب</button>
                 </div>
             </div>
 
@@ -147,13 +149,14 @@
                 <div class="flex items-center gap-2"><div id="ord-image-preview"></div><label class="cursor-pointer text-[11px] font-bold text-[#00a0dc] border border-sky-200 px-2 py-1 rounded-lg">📷 صورة الطلب<input type="file" accept="image/*" class="hidden" onchange="attachOrderImage(this)"></label><button type="button" id="ord-image-remove" onclick="setOrderImage('')" class="hidden text-[11px] font-bold text-rose-600">إزالة</button></div>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">حالة الطلب</label>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">المرحلة</label>
                         <select id="ord-status" onchange="onOrderFieldChange('status', this.value)" class="w-full text-xs font-bold border border-slate-300 rounded-xl px-3 py-2.5 bg-white"></select>
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ التسليم المتوقع</label>
                         <input id="ord-due-date" type="date" onchange="onOrderFieldChange('dueDate', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
                     </div>
+                    <div class="col-span-2 sm:col-span-1"><label class="block text-[11px] font-bold text-slate-600 mb-1">الحالة</label><div id="ord-state" class="flex gap-2"></div></div>
                 </div>
             </div>
 
@@ -250,7 +253,7 @@
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <h3 class="text-sm font-extrabold text-[#0a364c]">💬 سجل التحديثات</h3>
                 <div class="flex gap-2">
-                    <select id="new-note-to" aria-label="الجهة" class="text-xs font-bold border border-slate-300 rounded-xl px-1 bg-white"><option value="">ملاحظة</option><option value="المبيعات">إلى المبيعات</option><option value="التصميم">إلى التصميم</option><option value="الطباعة والإنتاج">إلى الإنتاج</option><option value="الشحن والتسليم">إلى الشحن</option><option value="المحاسبة">إلى المحاسبة</option></select>
+                    <select id="new-note-to" aria-label="الجهة" class="text-xs font-bold border border-slate-300 rounded-xl px-1 bg-white"><option value="">ملاحظة</option><option value="المبيعات">إلى المبيعات</option><option value="التصميم">إلى التصميم</option><option value="الطباعة والإنتاج">إلى الإنتاج</option><option value="المشتريات">إلى المشتريات</option><option value="الشحن والتسليم">إلى الشحن</option><option value="المحاسبة">إلى المحاسبة</option></select>
                     <input id="new-note-input" type="text" placeholder="التوجيه أو الملاحظة..." class="flex-1 min-w-0 text-xs border border-slate-300 rounded-xl px-3 py-2.5" onkeydown="if(event.key==='Enter'){event.preventDefault();addOrderNote();}">
                     <button type="button" onclick="addOrderNote()" class="bg-[#0a364c] hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl">إضافة</button>
                 </div>
@@ -387,6 +390,12 @@
                         <input id="staff-location-input" type="url" placeholder="https://maps.app.goo.gl/..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
                     </div>
                     <div><label class="block text-xs font-bold text-slate-700 mb-1">موقع الورشة في Google Maps</label><input id="staff-workshop-input" type="url" placeholder="https://maps.app.goo.gl/..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></div>
+                    <div class="space-y-2 pt-2 border-t border-slate-200">
+                        <div class="text-xs font-extrabold text-slate-700">📋 مراحل الطلب</div>
+                        <div class="text-[10px] text-slate-500">مشتركة بين الأجهزة. أزل علامة «تظهر» لإخفاء مرحلة دون فقدها.</div>
+                        <div id="stage-editor" class="space-y-1.5"></div>
+                        <button type="button" onclick="addStageDraft()" class="text-xs font-bold text-[#00a0dc] border border-sky-200 px-3 py-1.5 rounded-lg">+ إضافة مرحلة</button>
+                    </div>
                     <div id="company-updated" class="text-[10px] text-slate-500"></div>
                     <div><label class="block text-xs font-bold text-slate-700 mb-1">دقة الصور المحفوظة (بالبكسل)</label><select id="image-size-input" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"><option value="120">120 × 120</option><option value="200">200 × 200</option><option value="240">240 × 240</option><option value="360">360 × 360</option><option value="480">480 × 480</option></select><div class="text-[10px] text-slate-500 mt-1">للبنود والعملاء والطلبات. الأصغر أخف وأسرع في المزامنة، والأكبر أوضح عند التكبير. يسري على الصور التي تضاف بعد الحفظ.</div></div>
                 </div>
@@ -655,19 +664,42 @@
         const DB_VERSION = 6;
         const VAT_RATE = 0.15;
 
-        const ORDER_STATUSES = {
-            new: { label: 'جديد', color: 'bg-sky-100 text-sky-800 border-sky-200' },
-            design: { label: 'قيد التصميم', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-            in_production: { label: 'قيد التنفيذ', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
-            ready_dispatch: { label: 'جاهز للشحن', color: 'bg-purple-100 text-purple-800 border-purple-200' },
-            shipped: { label: 'تم الشحن', color: 'bg-cyan-100 text-cyan-800 border-cyan-200' },
-            delivered: { label: 'تم التسليم', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-            cancelled: { label: 'ملغي', color: 'bg-rose-100 text-rose-800 border-rose-200' }
-        };
-
-        // The department follows from the status; there is no separate field to contradict it.
-        const STATUS_DEPT = { design: 'التصميم', in_production: 'الطباعة والإنتاج', ready_dispatch: 'الشحن والتسليم', shipped: 'الشحن والتسليم' };
-        const deptOf = o => STATUS_DEPT[o.status] || 'المبيعات';
+        // An order is at a stage (the list is editable) and in one of three states within it.
+        const DEPARTMENTS = ['المبيعات', 'التصميم', 'الطباعة والإنتاج', 'المشتريات', 'الشحن والتسليم', 'المحاسبة'];
+        const DEFAULT_STAGES = [
+            ['feasibility', 'دراسة التنفيذ', 0], ['pricing', 'التسعير', 0], ['price_ok', 'اعتماد السعر', 0],
+            ['design', 'التصميم', 1], ['design_ok', 'اعتماد التصميم', 0], ['sample', 'العينة', 2], ['sample_ok', 'اعتماد العينة', 0],
+            ['materials', 'توفير المواد', 3], ['production', 'التشغيل', 2], ['finishing', 'التشطيب', 2], ['shipping', 'الشحن', 4], ['delivery', 'التسليم', 4]
+        ].map(([id, name, dept], i) => ({ id, name, dept: DEPARTMENTS[dept], pos: (i + 1) * 10, hidden: false }));
+        const STATES = { wait: 'بانتظار', doing: 'قيد', done: 'تم' };
+        const FIXED_STAGES = { new: 'جديد', cancelled: 'ملغي' };
+        const STATE_COLORS = { wait: 'bg-amber-100 text-amber-800 border-amber-200', doing: 'bg-indigo-100 text-indigo-800 border-indigo-200', done: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+            new: 'bg-sky-100 text-sky-800 border-sky-200', cancelled: 'bg-rose-100 text-rose-800 border-rose-200' };
+        // Orders saved before stages existed keep their old value; it is only read differently.
+        const LEGACY_STATUS = { design: ['design', 'doing'], in_production: ['production', 'doing'], ready_dispatch: ['shipping', 'wait'], shipped: ['shipping', 'done'], delivered: ['delivery', 'done'] };
+        function stageList() {
+            const map = new Map(DEFAULT_STAGES.map(x => [x.id, { ...x }]));
+            for (const [key, value] of Object.entries(companyShared)) {
+                const id = /^stage:([\w-]+)$/.exec(key)?.[1];
+                if (id) map.set(id, { name: '', dept: DEPARTMENTS[0], pos: 9999, hidden: false, ...map.get(id), ...value, id });
+            }
+            // Names arrive from other phones and are placed in pages, so markup characters are dropped.
+            const clean = v => String(v ?? '').replace(/[<>"'`&]/g, '');
+            return [...map.values()].map(x => ({ ...x, name: clean(x.name), dept: clean(x.dept) })).filter(x => x.name).sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id));
+        }
+        const findStage = id => stageList().find(x => x.id === id);
+        function stageOf(o) {
+            const status = o?.status || 'new';
+            if (FIXED_STAGES[status]) return [status, ''];
+            if (LEGACY_STATUS[status] && (!o.state || !findStage(status))) return LEGACY_STATUS[status];
+            return [status, STATES[o.state] ? o.state : 'wait'];
+        }
+        const stageName = id => FIXED_STAGES[id] || findStage(id)?.name || id;
+        const statusLabel = o => { const [id, state] = stageOf(o); return state ? `${STATES[state]} ${stageName(id)}` : stageName(id); };
+        const statusColor = o => { const [id, state] = stageOf(o); return STATE_COLORS[state || id] || STATE_COLORS.new; };
+        const atStage = (o, id, state) => { const [i, st] = stageOf(o); return i === id && (!state || st === state); };
+        // The department follows from the stage; there is no separate field to contradict it.
+        const deptOf = o => findStage(stageOf(o)[0])?.dept || DEPARTMENTS[0];
 
         let db = null;
         let ordersCache = [];
@@ -794,6 +826,14 @@
                 target[k] = v; dates[path] = now; changed = true;
             };
             for (const k of [...COMPANY_KEYS, 'stamp']) if (values[k] !== undefined) put(next, k, values[k], '', k);
+            const current = new Map(stageList().map(x => [x.id, x]));
+            for (const draft of values.stages || []) {
+                for (const k of ['name', 'dept', 'pos', 'hidden']) {
+                    if (current.get(draft.id)?.[k] === draft[k]) continue;
+                    const key = `stage:${draft.id}`;
+                    put(next[key] = { ...next[key] }, k, draft[k], undefined, `${key}.${k}`);
+                }
+            }
             for (const [k, v] of Object.entries(values.companyInfo || {})) put(next.companyInfo = next.companyInfo || {}, k, v, DEFAULT_COMPANY_INFO[k], 'companyInfo.' + k);
             if (!changed) return;
             Object.assign(next, { fieldUpdatedAt: dates, updatedAt: now, updatedByName: staffProfileCache.name || '' });
@@ -808,6 +848,7 @@
             if ((inc.updatedAt || 0) >= (companyShared.updatedAt || 0)) merged.updatedByName = inc.updatedByName || '';
             useShared(merged);
             await txPut('settings', { key: 'company', value: merged });
+            renderFilterChips(); renderOrdersList(); renderStageControls();
         }
         function updateStaffProfileButton() {
             const btn = el('staff-profile-btn');
@@ -885,7 +926,34 @@
             renderStampPreview();
             await saveCompany({ stamp: '' });
         }
+        let stageDraft = [];
+        function renderStageEditor() {
+            const move = (i, by) => { const j = i + by; if (stageDraft[j]) { [stageDraft[i], stageDraft[j]] = [stageDraft[j], stageDraft[i]]; renderStageEditor(); } };
+            const arrow = (textContent, label, onclick) => make('button', { type: 'button', textContent, title: label, ariaLabel: label, onclick, className: 'px-1.5 text-slate-500 font-bold' });
+            el('stage-editor').replaceChildren(...stageDraft.map((x, i) => {
+                const name = make('input', { type: 'text', value: x.name, placeholder: 'اسم المرحلة', className: 'w-full min-w-0 text-xs font-bold border border-slate-300 rounded-lg px-2 py-1.5', oninput: e => { x.name = e.target.value; } });
+                const dept = make('select', { className: 'flex-1 min-w-0 text-[11px] border border-slate-200 rounded-lg py-1 bg-white', onchange: e => { x.dept = e.target.value; } },
+                    ...[...new Set([...DEPARTMENTS, x.dept])].map(value => make('option', { value, textContent: value })));
+                dept.value = x.dept;
+                const shown = make('input', { type: 'checkbox', checked: !x.hidden, onchange: e => { x.hidden = !e.target.checked; } });
+                return make('div', { className: 'bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1' }, name,
+                    make('div', { className: 'flex items-center gap-1.5' }, dept,
+                        make('label', { className: 'flex items-center gap-1 text-[11px]' }, shown, 'تظهر'),
+                        arrow('▲', 'تقديم', () => move(i, -1)), arrow('▼', 'تأخير', () => move(i, 1))));
+            }));
+        }
+        function addStageDraft() {
+            stageDraft.push({ id: uid('ST'), name: '', dept: DEPARTMENTS[0], hidden: false });
+            renderStageEditor();
+        }
+        // Positions follow the on-screen order. A blank name keeps the previous one.
+        function stageChanges() {
+            const before = new Map(stageList().map(x => [x.id, x]));
+            return stageDraft.map((x, i) => ({ ...x, name: x.name.trim() || before.get(x.id)?.name || '', pos: (i + 1) * 10 })).filter(x => x.name);
+        }
         function openStaffProfileDialog() {
+            stageDraft = stageList().map(x => ({ ...x }));
+            renderStageEditor();
             const s = getStaffProfile();
             const c = getCompanyInfo();
             el('staff-name-input').value = s.name || '';
@@ -920,8 +988,9 @@
             };
             staffProfileCache = { name: name || phone, phone, bankAccount, locationUrl, companyInfo, imageSize: Number(el('image-size-input').value) || 240 };
             await txPut('settings', { key: 'staffProfile', value: staffProfileCache, updatedAt: Date.now() });
-            await saveCompany({ bankAccount, locationUrl, workshopUrl: el('staff-workshop-input').value.trim(), companyInfo, stamp: companyStampDataUrl || '' });
+            await saveCompany({ stages: stageChanges(), bankAccount, locationUrl, workshopUrl: el('staff-workshop-input').value.trim(), companyInfo, stamp: companyStampDataUrl || '' });
             updateStaffProfileButton();
+            renderFilterChips(); renderOrdersList(); renderStageControls();
             el('staff-profile-modal').classList.add('hidden');
             showToast('تم حفظ الإعدادات والختم الرسمي في IndexedDB ✅');
         }
@@ -1134,9 +1203,12 @@
             const wrap = el('status-filter-chips');
             if (!wrap) return;
             const chips = [`<button type="button" onclick="activeStatusFilter='all';renderFilterChips();renderOrdersList()" class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${activeStatusFilter==='all'?'bg-[#0a364c] text-white border-[#0a364c]':'bg-white text-slate-600 border-slate-200'}">الكل (${ordersCache.length})</button>`];
-            Object.entries(ORDER_STATUSES).forEach(([k, v]) => {
-                const cnt = ordersCache.filter(o => o.status === k).length;
-                chips.push(`<button type="button" onclick="activeStatusFilter='${k}';renderFilterChips();renderOrdersList()" class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${activeStatusFilter===k?'bg-[#0a364c] text-white border-[#0a364c]':'bg-white text-slate-600 border-slate-200'}">${v.label} (${cnt})</button>`);
+            // Only what has orders gets a button, so a long stage list stays short here.
+            const buttons = [...['new', ...stageList().map(x => x.id), 'cancelled'].map(id => [id, stageName(id), ordersCache.filter(o => atStage(o, id)).length]),
+                ...Object.entries(STATES).map(([k, name]) => [`state:${k}`, `كل «${name}»`, ordersCache.filter(o => stageOf(o)[1] === k).length])];
+            buttons.filter(([k, , n]) => n || activeStatusFilter === k).forEach(([k, name, cnt]) => {
+                const v = { label: esc(name) };
+                chips.push(`<button type="button" onclick="activeStatusFilter='${esc(k)}';renderFilterChips();renderOrdersList()" class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${activeStatusFilter===k?'bg-[#0a364c] text-white border-[#0a364c]':'bg-white text-slate-600 border-slate-200'}">${v.label} (${cnt})</button>`);
             });
             wrap.innerHTML = chips.join('');
         }
@@ -1206,7 +1278,8 @@
             const itemF = (el('filter-item-input').value || '').trim().toLowerCase();
             const sField = el('ord-smart-field')?.value || '';
             return ordersCache.filter(o => {
-                if (activeStatusFilter !== 'all' && o.status !== activeStatusFilter) return false;
+                if (activeStatusFilter.startsWith('state:')) { if (stageOf(o)[1] !== activeStatusFilter.slice(6)) return false; }
+                else if (activeStatusFilter !== 'all' && !atStage(o, activeStatusFilter)) return false;
                 if (custF && !(o.customer || '').toLowerCase().includes(custF)) return false;
                 if (itemF && !(o.items || []).some(it => !it.deleted && (it.desc || '').toLowerCase().includes(itemF))) return false;
                 if (q) {
@@ -1267,8 +1340,8 @@
             const totalVal = ordersCache.filter(o => o.status !== 'cancelled').reduce((acc, o) => acc + computeOrderTotals(o).grand, 0);
             stats.innerHTML = `
                 <div class="bg-white rounded-2xl p-3 border border-slate-200"><div class="text-[10px] font-bold text-slate-500">إجمالي الطلبات</div><div class="text-lg font-extrabold text-[#0a364c]">${ordersCache.length}</div></div>
-                <div class="bg-white rounded-2xl p-3 border border-slate-200"><div class="text-[10px] font-bold text-slate-500">قيد التنفيذ</div><div class="text-lg font-extrabold text-indigo-700">${ordersCache.filter(o => o.status === 'in_production').length}</div></div>
-                <div class="bg-white rounded-2xl p-3 border border-slate-200"><div class="text-[10px] font-bold text-slate-500">جاهز للشحن</div><div class="text-lg font-extrabold text-purple-700">${ordersCache.filter(o => o.status === 'ready_dispatch').length}</div></div>
+                <div class="bg-white rounded-2xl p-3 border border-slate-200"><div class="text-[10px] font-bold text-slate-500">قيد التشغيل</div><div class="text-lg font-extrabold text-indigo-700">${ordersCache.filter(o => atStage(o, 'production', 'doing')).length}</div></div>
+                <div class="bg-white rounded-2xl p-3 border border-slate-200"><div class="text-[10px] font-bold text-slate-500">بانتظار الشحن</div><div class="text-lg font-extrabold text-purple-700">${ordersCache.filter(o => atStage(o, 'shipping', 'wait')).length}</div></div>
                 <div class="bg-white rounded-2xl p-3 border border-slate-200"><div class="text-[10px] font-bold text-slate-500">إجمالي القيمة</div><div class="text-base sm:text-lg font-extrabold text-emerald-700">${formatMoney(totalVal)} <span class="text-[10px]">ر.س</span></div></div>
             `;
             const filtered = getFilteredOrders();
@@ -1279,7 +1352,7 @@
             }
             grid.innerHTML = filtered.map(raw => {
                 const o = safe(raw);
-                const st = ORDER_STATUSES[o.status] || ORDER_STATUSES.new;
+                const st = { label: esc(statusLabel(o)), color: statusColor(o) };
                 const tot = computeOrderTotals(o);
                 return `<div onclick="openOrder('${o.orderId}')" class="cursor-pointer bg-white hover:border-[#00a0dc] rounded-2xl p-4 border border-slate-200 shadow-sm transition space-y-2 ${o.status==='cancelled'?'opacity-70':''}">
                     <div class="flex items-center justify-between gap-2">
@@ -1293,7 +1366,8 @@
                     </div>
                     <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                         <div class="text-[10px] text-slate-400">آخر تحديث: ${formatTime(o.updatedAt)}</div>
-                        <button type="button" onclick="event.stopPropagation(); duplicateOrder('${o.orderId}')" class="bg-slate-100 hover:bg-sky-50 hover:text-[#00a0dc] text-slate-700 border border-slate-200 text-[10px] font-bold px-2.5 py-1 rounded-lg">📋 نسخة جديدة</button>
+                        <button type="button" onclick="event.stopPropagation(); duplicateOrder('${o.orderId}')" class="bg-slate-100 hover:bg-sky-50 hover:text-[#00a0dc] text-slate-700 border border-slate-200 text-[10px] font-bold px-2.5 py-1 rounded-lg">🔁 إعادة طلب</button>
+                        <button type="button" onclick="event.stopPropagation(); duplicateOrder('${o.orderId}', true)" class="bg-slate-100 hover:bg-sky-50 hover:text-[#00a0dc] text-slate-700 border border-slate-200 text-[10px] font-bold px-2.5 py-1 rounded-lg">📋 كقالب</button>
                     </div>
                 </div>`;
             }).join('');
@@ -1313,23 +1387,32 @@
             };
             renderOrderEditor(); switchMainTab('editor');
         }
-        async function duplicateOrder(orderId = null) {
+        // A repeat order keeps the customer, shipping and print files and links to the original.
+        // A template keeps only the items, prices and terms, so nothing of one customer reaches another.
+        async function duplicateOrder(orderId = null, asTemplate = false) {
+            if (!orderId && currentOrder) { clearTimeout(autoSaveTimer); await saveCurrentOrder(false); }
             const source = orderId ? ordersCache.find(o => o.orderId === orderId) : currentOrder;
             if (!source) return showToast('لا يوجد طلب لنسخه.');
             const now = Date.now(), d = new Date(now);
             const code = `${String(d.getFullYear()).slice(2)}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
-            const s = getStaffProfile();
+            const from = clone(source);
+            const repeat = !asTemplate;
             currentOrder = {
-                ...JSON.parse(JSON.stringify(source)),
-                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', dueDate: defaultDueDate(),
-                items: (source.items || []).filter(i => !i.deleted).map(it => ({ ...JSON.parse(JSON.stringify(it)), id: uid('IT'), deleted: false, updatedAt: now })),
-                printFiles: [],
-                notes: [{ id: uid('NT'), text: `[نسخة جديدة] تم إنشاء هذا الطلب كنسخة من الطلب ${source.orderId}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(source), at: now }],
-                createdAt: now, updatedAt: now
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', state: '', dueDate: defaultDueDate(),
+                customer: repeat ? from.customer || '' : '', customerId: repeat ? from.customerId || '' : '',
+                customerPhone: repeat ? from.customerPhone || '' : '', customerTaxNo: repeat ? from.customerTaxNo || '' : '',
+                shipping: repeat ? { ...from.shipping, trackingNo: '' } : { city: '', address: '', carrier: '', trackingNo: '' },
+                image: repeat ? from.image || '' : '',
+                vatInclusive: !!from.vatInclusive, terms: from.terms || '',
+                discount: repeat ? from.discount || 0 : 0, shippingFee: repeat ? from.shippingFee || 0 : 0,
+                items: (from.items || []).filter(i => !i.deleted).map(it => ({ ...it, id: uid('IT'), updatedAt: now })),
+                printFiles: repeat ? (from.printFiles || []).map(f => ({ ...f, id: uid('PF') })) : [],
+                ...(repeat && { sourceId: from.id, sourceOrderId: from.orderId }),
+                notes: [], fieldUpdatedAt: {}, createdAt: now, updatedAt: now
             };
             await saveCurrentOrder(false);
             renderOrderEditor(); switchMainTab('editor');
-            showToast(`تم إنشاء نسخة جديدة: ${currentOrder.orderId} ✅`);
+            showToast(repeat ? `طلب إعادة جديد: ${currentOrder.orderId} ✅` : `طلب جديد من قالب: ${currentOrder.orderId} ✅`);
         }
         function openOrder(orderId) {
             const found = ordersCache.find(o => o.orderId === orderId);
@@ -1337,16 +1420,43 @@
             currentOrder = JSON.parse(JSON.stringify(found));
             renderOrderEditor(); switchMainTab('editor');
         }
+        function renderStageControls() {
+            const select = el('ord-status'), box = el('ord-state');
+            if (!select || !box || !currentOrder) return;
+            const [id, state] = stageOf(currentOrder);
+            const options = [['new', FIXED_STAGES.new], ...stageList().filter(x => !x.hidden || x.id === id).map(x => [x.id, x.name]), ['cancelled', FIXED_STAGES.cancelled]];
+            select.replaceChildren(...options.map(([value, textContent]) => make('option', { value, textContent })));
+            select.value = id;
+            box.parentElement.classList.toggle('hidden', !state);
+            box.replaceChildren(...(state ? Object.entries(STATES).map(([key, textContent]) => make('button', {
+                type: 'button', textContent, onclick: () => setStage(id, key),
+                className: `flex-1 text-xs font-extrabold rounded-xl border py-2.5 ${key === state ? STATE_COLORS[key] : 'bg-white text-slate-500 border-slate-300'}`
+            })) : []));
+        }
+        // Moving to another stage starts it as waiting.
+        function setStage(id, state = FIXED_STAGES[id] ? '' : 'wait') {
+            if (!currentOrder) return;
+            const [oldId, oldState] = stageOf(currentOrder);
+            if (oldId === id && oldState === state) return;
+            const before = statusLabel(currentOrder), now = hlc();
+            currentOrder.status = id; currentOrder.state = state;
+            currentOrder.fieldUpdatedAt = { ...currentOrder.fieldUpdatedAt, status: now, state: now };
+            currentOrder.updatedAt = Date.now();
+            const label = statusLabel(currentOrder), s = getStaffProfile();
+            currentOrder.notes = currentOrder.notes || [];
+            currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير من "${before}" إلى "${label}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+            renderStageControls(); renderOrderNotes(); scheduleAutoSave(true); offerStatusShare(currentOrder.notes[0].id, label);
+        }
         function renderOrderEditor() {
             if (!currentOrder) return;
             updateEditorTabLabel();
+            const from = el('editor-order-source');
+            from.classList.toggle('hidden', !currentOrder.sourceOrderId);
+            from.dataset.order = currentOrder.sourceOrderId || '';
+            from.textContent = `إعادة للطلب ${currentOrder.sourceOrderId}`;
             if (el('editor-order-title')) el('editor-order-title').textContent = `طلب رقم: ${currentOrder.orderId}`;
             if (el('editor-order-meta')) el('editor-order-meta').textContent = `آخر تحديث: ${formatTime(currentOrder.updatedAt)}`;
-            const statusSel = el('ord-status');
-            if (statusSel) {
-                if (!statusSel.options.length) statusSel.innerHTML = Object.entries(ORDER_STATUSES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-                statusSel.value = currentOrder.status || 'new';
-            }
+            renderStageControls();
             if (el('ord-due-date')) el('ord-due-date').value = currentOrder.dueDate || '';
             if (el('ord-customer')) el('ord-customer').value = currentOrder.customer || '';
             if (el('ord-customer-phone')) el('ord-customer-phone').value = currentOrder.customerPhone || '';
@@ -1392,7 +1502,7 @@
             const number = waNumber(currentOrder.customerPhone);
             if (number.length < 10) return showToast('أدخل رقم جوال صحيحاً.');
             const text = [`مرحباً ${currentOrder.customer || ''}`.trim(), `طلب رقم: ${currentOrder.orderId}`,
-                `الحالة: ${ORDER_STATUSES[currentOrder.status]?.label || ''}`,
+                `الحالة: ${statusLabel(currentOrder)}`,
                 `الإجمالي: ${formatMoney(computeOrderTotals(currentOrder).grand)} ر.س`].join('\n');
             window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
         }
@@ -1736,27 +1846,19 @@
             closeStatusShare();
             const orderId = currentOrder.id;
             document.body.append(make('div', { id: 'status-share-bar', className: 'fixed bottom-20 left-3 right-3 z-40 flex items-center justify-between gap-3 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3' },
-                make('span', { className: 'text-xs font-bold', textContent: `تغيّرت الحالة إلى: ${label}` }),
+                make('span', { className: 'text-xs font-bold', textContent: `صار الطلب: ${label}` }),
                 make('button', { type: 'button', textContent: 'مشاركة', className: 'bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl',
                     onclick: () => { closeStatusShare(); if (currentOrder?.id === orderId) openShare(noteId, true); } })));
             statusBarTimer = setTimeout(closeStatusShare, 8000);
         }
         function onOrderFieldChange(field, value) {
             if (!currentOrder) return;
-            const prevValue = currentOrder[field];
+            if (field === 'status') return setStage(value);
             currentOrder[field] = value;
             if (field === 'customer') currentOrder.customerId = '';
             currentOrder.fieldUpdatedAt = currentOrder.fieldUpdatedAt || {};
             currentOrder.fieldUpdatedAt[field] = hlc();
             currentOrder.updatedAt = Date.now();
-            if (field === 'status' && prevValue !== value) {
-                const oldLabel = ORDER_STATUSES[prevValue]?.label || prevValue || 'غير محدد';
-                const newLabel = ORDER_STATUSES[value]?.label || value || 'غير محدد';
-                const s = getStaffProfile();
-                currentOrder.notes = currentOrder.notes || [];
-                currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير من "${oldLabel}" إلى "${newLabel}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
-                renderOrderNotes(); scheduleAutoSave(true); offerStatusShare(currentOrder.notes[0].id, newLabel); return;
-            }
             scheduleAutoSave();
         }
         function openFilterCustomerSuggest(query = '') {
@@ -1994,7 +2096,7 @@
         function openManifestModal() {
             const body = el('manifest-body');
             if (!body) return;
-            const ready = ordersCache.filter(o => o.status === 'ready_dispatch' || o.status === 'shipped');
+            const ready = ordersCache.filter(o => atStage(o, 'shipping'));
             if (!ready.length) {
                 body.innerHTML = `<div class="text-center text-slate-500 py-6">لا توجد طلبات جاهزة للشحن أو مشحونة حالياً.</div>`;
             } else {
@@ -2004,7 +2106,7 @@
                             <div class="flex items-center gap-2">${thumb(o.image || customerImage(o))}<div class="font-extrabold text-[#0a364c]">${o.orderId} — ${o.customer || '—'}</div></div>
                             <div class="text-slate-600">${o.shipping?.city || '—'} · ${o.shipping?.carrier || '—'} ${o.shipping?.trackingNo ? `(${o.shipping.trackingNo})` : ''}</div>
                         </div>
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${(ORDER_STATUSES[o.status] || ORDER_STATUSES.new).color}">${(ORDER_STATUSES[o.status] || ORDER_STATUSES.new).label}</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusColor(o)}">${esc(statusLabel(o))}</span>
                     </div>`).join('');
             }
             el('manifest-modal')?.classList.remove('hidden');
@@ -2548,7 +2650,7 @@
         const newestFirst = o => [...(o.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0));
         function taskRows(o, noteId) {
             const notes = newestFirst(o), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to), last = notes[0];
-            const rows = [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', ORDER_STATUSES[o.status]?.label || o.status || '—']];
+            const rows = [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', statusLabel(o)]];
             if (task) rows.push([`المطلوب من ${task.to}`, `${task.text} (${task.byName || 'موظف'} · ${formatTime(task.at)})`]);
             if (last && last !== task) rows.push(['آخر تحديث', `${last.text} (${last.byName || 'موظف'})`]);
             return rows;
@@ -2568,7 +2670,7 @@
             if (!currentOrder) return;
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
             const o = currentOrder, notes = newestFirst(o), note = notes.find(n => n.id === noteId);
-            const head = `الطلب ${o.orderId} — ${o.customer || '—'}\nالحالة: ${ORDER_STATUSES[o.status]?.label || '—'}`;
+            const head = `الطلب ${o.orderId} — ${o.customer || '—'}\nالحالة: ${statusLabel(o)}`;
             let text;
             if (!note) text = taskRows(o).map(([k, v]) => `${k}: ${v}`).join('\n');
             else {
