@@ -1298,11 +1298,13 @@
             }).join('');
         }
 
+        // Local calendar date, five days ahead.
+        const defaultDueDate = () => { const d = new Date(); d.setDate(d.getDate() + 5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
         function createNewOrder() {
             const now = Date.now(), d = new Date(now);
             const code = `${String(d.getFullYear()).slice(2)}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
             currentOrder = {
-                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', dueDate: '',
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', dueDate: defaultDueDate(),
                 customer: '', customerPhone: '', customerTaxNo: '', vatInclusive: false,
                 discount: 0, shippingFee: 0, terms: getCompanyInfo().defaultTerms || '',
                 shipping: { city: '', address: '', carrier: '', trackingNo: '' },
@@ -1318,7 +1320,7 @@
             const s = getStaffProfile();
             currentOrder = {
                 ...JSON.parse(JSON.stringify(source)),
-                id: uid('OR'), orderId: `ORD-${code}`, status: 'new',
+                id: uid('OR'), orderId: `ORD-${code}`, status: 'new', dueDate: defaultDueDate(),
                 items: (source.items || []).filter(i => !i.deleted).map(it => ({ ...JSON.parse(JSON.stringify(it)), id: uid('IT'), deleted: false, updatedAt: now })),
                 printFiles: [],
                 notes: [{ id: uid('NT'), text: `[نسخة جديدة] تم إنشاء هذا الطلب كنسخة من الطلب ${source.orderId}`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(source), at: now }],
@@ -1407,7 +1409,7 @@
             currentOrder.vatInclusive = next;
             (currentOrder.items || []).forEach(it => {
                 if (!it.deleted && Number(it.unitPrice) > 0) {
-                    it.unitPrice = Number(adjustPriceForVat(it.unitPrice, prev, next).toFixed(2));
+                    it.unitPrice = Math.round(adjustPriceForVat(it.unitPrice, prev, next) * 10000) / 10000;
                     it.updatedAt = Date.now();
                 }
             });
@@ -1540,10 +1542,13 @@
         function tierChips(it, idx) {
             const c = it.catalogId && catalogCache.find(x => sameId(x, it.catalogId));
             if (!c?.tiers?.length) return '';
-            return `<div class="flex flex-wrap gap-1.5">${[...c.tiers].sort((a, b) => a.qty - b.qty).map(t => {
+            const [on, off] = c.priceIncludesVat
+                ? ['bg-amber-600 text-white border-amber-600', 'bg-amber-50 text-amber-900 border-amber-300']
+                : ['bg-sky-700 text-white border-sky-700', 'bg-sky-50 text-sky-900 border-sky-300'];
+            return `<div class="flex flex-wrap items-center gap-1.5">${[...c.tiers].sort((a, b) => a.qty - b.qty).map(t => {
                 const price = adjustPriceForVat(t.unitPrice, c.priceIncludesVat, currentOrder.vatInclusive);
-                return `<button type="button" onclick="applyTier(${idx}, ${Number(t.qty)})" class="text-[11px] font-bold border rounded-lg px-2 py-1 ${Number(it.qty) === Number(t.qty) ? 'bg-[#0a364c] text-white border-[#0a364c]' : 'bg-white text-slate-700 border-slate-300'}">${Number(t.qty)} × ${formatMoney(price)}</button>`;
-            }).join('')}</div>`;
+                return `<button type="button" onclick="applyTier(${idx}, ${Number(t.qty)})" class="text-[11px] font-bold border rounded-lg px-2 py-1 ${Number(it.qty) === Number(t.qty) ? on : off}">${Number(t.qty)} × ${formatMoney(price)}</button>`;
+            }).join('')}<span class="text-[10px] font-bold ${c.priceIncludesVat ? 'text-amber-700' : 'text-sky-700'}">${c.priceIncludesVat ? 'حُفظ شاملاً الضريبة' : 'حُفظ دون ضريبة'}</span></div>`;
         }
         function applyTier(idx, qty) {
             const it = currentOrder?.items?.[idx], c = it && catalogCache.find(x => sameId(x, it.catalogId));
@@ -1736,7 +1741,7 @@
                 const newLabel = ORDER_STATUSES[value]?.label || value || 'غير محدد';
                 const s = getStaffProfile();
                 currentOrder.notes = currentOrder.notes || [];
-                currentOrder.notes.unshift({ id: uid('NT'), text: `[تغيير حالة الطلب] من "${oldLabel}" إلى "${newLabel}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+                currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير من "${oldLabel}" إلى "${newLabel}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
                 renderOrderNotes(); scheduleAutoSave(true); return;
             }
             scheduleAutoSave();
@@ -2407,7 +2412,11 @@
         async function checkSharedFile() {
             if (!window.caches) return;
             const inbox = await caches.open('luluah-lp-inbox'), item = await inbox.match('file');
-            if (item) { await inbox.delete('file'); await applySync(await item.text()); }
+            if (!item) return;
+            await inbox.delete('file');
+            const text = await item.text(), link = text.match(/#(z|data|lists|request)=[^\s"'<>]+/);
+            if (link && !text.trimStart().startsWith('{')) history.replaceState(null, '', link[0]);
+            else await applySync(text);
         }
 
         // ---- Record management: missing records, manual merge, cancelled records ----
@@ -2565,10 +2574,13 @@
                 return true;
             };
             const message = `${text}\n\nفتح الطلب:\n${url}`;
-            openPanel(make('div', { className: 'font-bold text-sm whitespace-pre-wrap bg-slate-50 border border-slate-200 rounded-xl p-3', textContent: text }),
-                make('div', { className: 'flex flex-wrap gap-2' },
-                    // Same call as the original app: title, text and the HTML file together.
-                    uiButton('مشاركة عبر واتساب', async () => {
+            const sendText = async body => {
+                if (await send({ text: body })) return;
+                window.open(`https://wa.me/?text=${encodeURIComponent(body)}`, '_blank', 'noopener'); done();
+            };
+            const synced = !!window.cloudReady?.();
+            const shortUrl = `${APP_BASE_URL}#o=${encodeURIComponent(o.id)}${note ? `&n=${encodeURIComponent(note.id)}` : ''}`;
+            const shareFile = async () => {
                         const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>توجيه طلب ${esc(o.orderId)}</title></head><body style="font-family:Cairo,sans-serif;text-align:center;padding:40px;background:#f8fafc;color:#0a364c;"><h2>جاري فتح الطلب ${esc(o.orderId)}...</h2><p style="white-space:pre-wrap">${esc(text)}</p><p>إذا لم يتم التحويل تلقائياً اضغط الزر أدناه:</p><a href="${esc(url)}" style="display:inline-block;padding:12px 24px;background:#00a0dc;color:#fff;text-decoration:none;border-radius:12px;font-weight:bold;">فتح الطلب</a><script>window.location.replace(${JSON.stringify(url)});<\/script></body></html>`;
                         const file = new File([html], `order-${o.orderId}.html`, { type: 'text/html' });
                         // As the original app did: copy the text first, so it can be pasted if WhatsApp drops it.
@@ -2576,11 +2588,30 @@
                         if (await send({ title: `طلب ${o.orderId}`, text, files: [file] })) return;
                         make('a', { href: URL.createObjectURL(file), download: file.name }).click(); done();
                         showToast('تم تنزيل ملف التوجيه، يمكنك إرساله عبر واتساب.');
-                    }),
-                    uiButton('رسالة ورابط دون ملف', async () => {
-                        if (await send({ text: message })) return;
-                        window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener'); done();
-                    })));
+                    };
+            const copy = async () => {
+                try { await navigator.clipboard.writeText(text); showToast('تم نسخ النص ✅'); }
+                catch { prompt('انسخ النص:', text); }
+            };
+            // One large button for the usual choice; the other two stay smaller.
+            const option = (label, onclick, main, off) => make('button', { type: 'button', textContent: label, onclick, disabled: off,
+                className: `w-full rounded-xl font-extrabold ${main ? 'text-sm py-3.5 bg-emerald-600 text-white' : 'text-xs py-2.5 bg-white border border-slate-300 text-slate-800'}${off ? ' opacity-40' : ''}` });
+            const options = [
+                option('للزملاء (رابط قصير)', () => sendText(`${text}\n\nفتح الطلب:\n${shortUrl}`), synced, !synced),
+                option('لمن لا مزامنة عنده (رابط كامل)', () => sendText(message), !synced),
+                option('ملف HTML مرفق', shareFile)
+            ];
+            if (!synced) options.unshift(options.splice(1, 1)[0]);
+            openPanel(make('div', { className: 'bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2' },
+                    make('div', { className: 'font-bold text-sm whitespace-pre-wrap', textContent: text }),
+                    uiButton('📋 نسخ النص', copy)),
+                make('div', { className: 'space-y-2' }, ...options),
+                make('div', { className: 'bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-[11px] leading-5 whitespace-pre-line', textContent: [
+                    'للموظفين فقط: الرابط الكامل وملف HTML يحملان الطلب كله، ومنه سجل التحديثات. للعميل استخدم «محادثة العميل» أو عرض السعر PDF.',
+                    '• الرابط القصير: لمن فعّل المزامنة، ويفتح الطلب من بيانات جهازه.' + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
+                    '• الرابط الكامل: يعمل دون مزامنة، لكن الرسالة طويلة.',
+                    '• ملف HTML: يفتح الطلب دون مزامنة. يُنسخ النص تلقائياً، فألصقه إن لم يظهر مع الملف.'
+                ].join('\n') }));
         }
         async function showTask(id, waiting, noteId) {
             const order = (await txAll('orders')).find(o => sameId(o, id));
@@ -2614,7 +2645,8 @@
             try {
                 if (hash.startsWith('#o=')) {
                     history.replaceState(null, '', window.location.pathname + window.location.search);
-                    await showTask(decodeURIComponent(hash.slice(3)));
+                    const link = new URLSearchParams(hash.slice(1));
+                    await showTask(link.get('o'), false, link.get('n') || undefined);
                 } else if (hash.startsWith('#request=')) {
                     answerRequest(JSON.parse(decodeURIComponent(hash.slice(9))));
                     history.replaceState(null, '', window.location.pathname + window.location.search);

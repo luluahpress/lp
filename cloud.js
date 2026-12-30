@@ -55,6 +55,7 @@
                 .catch(e => { delete sent[id]; store('sent', sent); showToast('تعذر الإرسال: ' + e.code); });
         }
     }
+    window.cloudReady = () => !!user;
     window.cloudQueue = (id, kind) => {
         if (!id) return;
         pending.add(keyOf(id, kind)); savePending();
