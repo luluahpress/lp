@@ -558,9 +558,7 @@
             <h3 class="text-base font-extrabold text-[#0a364c]">📥 وصلت مزامنة للقوائم السريعة</h3>
             <div id="incoming-lists-body" class="text-xs text-slate-700 space-y-1"></div>
             <div class="grid grid-cols-1 gap-2">
-                <button type="button" onclick="applyIncomingQuickLists('merge')" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-extrabold py-2.5 rounded-xl">دمج ذكي (إضافة الجديد وتحديث الأحدث)</button>
-                <button type="button" onclick="applyIncomingQuickLists('add_only')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl">إضافة الجديد فقط (بدون تعديل الحالي)</button>
-                <button type="button" id="incoming-replace" onclick="applyIncomingQuickLists('replace')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold py-2.5 rounded-xl">استبدال كامل</button>
+                <button type="button" onclick="applyIncomingQuickLists('merge')" class="bg-[#00a0dc] hover:bg-sky-600 text-white text-xs font-extrabold py-2.5 rounded-xl">مزامنة ذكية</button>
                 <button type="button" onclick="closeIncomingListsModal()" class="bg-slate-100 text-slate-600 text-xs font-bold py-2 rounded-xl">إلغاء</button>
             </div>
         </div>
@@ -1936,8 +1934,9 @@
                     <div class="flex items-center gap-2">${thumb(c.image)}<div class="font-extrabold text-[#0a364c] text-sm">${c.name || ''}</div></div>
                     <div class="text-slate-600">جوال: ${c.phone || '—'}</div>
                     ${c.taxNo ? `<div class="text-slate-500 text-[11px]">الضريبي: ${c.taxNo}</div>` : ''}
-                    <div class="flex justify-end gap-1.5 pt-1">
+                    <div class="flex flex-wrap justify-end gap-1.5 pt-1">
                         <button type="button" onclick="shareRecord('customers', '${c.id}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold px-2.5 py-1 rounded-lg">مشاركة</button>
+                        <button type="button" onclick="syncRecord('customers', '${c.id}')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold px-2.5 py-1 rounded-lg">مزامنة</button>
                         <button type="button" onclick="openCustomerDialog('${c.id}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
                         <button type="button" onclick="deleteCustomer('${c.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">إلغاء</button>
                     </div>
@@ -2026,8 +2025,9 @@
                             ${Array.isArray(it.tiers) && it.tiers.length ? `<div class="text-[10px] text-slate-500 mt-0.5">${it.tiers.length} تفريعات كميات</div>` : ''}
                         </div>
                     </div>
-                    <div class="flex justify-end gap-1.5 pt-1">
+                    <div class="flex flex-wrap justify-end gap-1.5 pt-1">
                         <button type="button" onclick="shareRecord('catalog', '${it.id}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold px-2.5 py-1 rounded-lg">مشاركة</button>
+                        <button type="button" onclick="syncRecord('catalog', '${it.id}')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold px-2.5 py-1 rounded-lg">مزامنة</button>
                         <button type="button" onclick="openCatalogDialog('${it.id}')" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold px-2.5 py-1 rounded-lg">تحرير</button>
                         <button type="button" onclick="deleteCatalogItem('${it.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg">إلغاء</button>
                     </div>
@@ -2236,35 +2236,70 @@
             setTimeout(() => URL.revokeObjectURL(a.href), 1500);
             showToast(`تم تنزيل ملف مزامنة ${label}.`);
         }
-        // One customer or one catalog item: readable text, its picture, and a link that adds it on the other phone.
-        async function shareRecord(store, id) {
-            const r = (store === 'customers' ? customersCache : catalogCache).find(x => x.id === id);
-            if (!r) return;
-            const { image, ...bare } = r; // a picture would make the link far too long
-            const url = (await packLink({ [store]: [bare], single: true })).replace('#z=', '#l=');
+        const findRecord = (store, id) => (store === 'customers' ? customersCache : catalogCache).find(x => x.id === id);
+        const recordName = (store, r) => store === 'customers' ? `العميل: ${r.name}` : `البند: ${r.desc}`;
+        const recordLines = (store, r) => {
             const unit = r.unit || 'حبة', price = v => `${formatMoney(v)} ر.س`;
-            const lines = store === 'customers'
-                ? [`العميل: ${r.name}`, r.phone && `الجوال: ${r.phone}`, r.taxNo && `الرقم الضريبي: ${r.taxNo}`]
-                : [`البند: ${r.desc}`, `السعر: ${price(r.unitPrice)} / ${unit}${r.priceIncludesVat ? ' (شامل الضريبة)' : ''}`,
-                    ...(r.tiers || []).map(t => `• ${t.qty} ${unit}: ${price(t.unitPrice)}`)];
-            const text = `${lines.filter(Boolean).join('\n')}\n\nإضافة إلى القوائم:\n${url}`;
-            const data = { text };
-            if (/^data:image\//.test(image || '')) {
-                const blob = await (await fetch(image)).blob();
+            return (store === 'customers'
+                ? [recordName(store, r), r.phone && `الجوال: ${r.phone}`, r.taxNo && `الرقم الضريبي: ${r.taxNo}`]
+                : [recordName(store, r), `السعر: ${price(r.unitPrice)} / ${unit}${r.priceIncludesVat ? ' (شامل الضريبة)' : ''}`,
+                    ...(r.tiers || []).map(t => `• ${t.qty} ${unit}: ${price(t.unitPrice)}`)]).filter(Boolean);
+        };
+        // Share: only points at a record the other phone already has.
+        async function shareRecord(store, id) {
+            const r = findRecord(store, id);
+            if (!r) return;
+            const url = `${APP_BASE_URL}#${store === 'customers' ? 'c' : 'p'}=${encodeURIComponent(r.id)}`;
+            const data = { text: `${recordName(store, r)}\n${url}` };
+            if (/^data:image\//.test(r.image || '')) {
+                const blob = await (await fetch(r.image)).blob();
                 const files = [new File([blob], `picture.${blob.type.split('/')[1]}`, { type: blob.type })];
                 if (navigator.canShare?.({ files })) data.files = files;
             }
             if (navigator.share) {
                 try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
             }
-            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+            window.open(`https://wa.me/?text=${encodeURIComponent(data.text)}`, '_blank', 'noopener');
+        }
+        // Sync: an HTML file carrying the whole record, picture included. The text is copied to be pasted with it.
+        async function syncRecord(store, id) {
+            const r = findRecord(store, id);
+            if (!r) return;
+            const url = (await packLink({ [store]: [r] })).replace('#z=', '#l=');
+            const text = `مزامنة ${recordLines(store, r).join('\n')}`;
+            const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>مزامنة ${esc(recordName(store, r))}</title></head><body style="font-family:Cairo,sans-serif;text-align:center;padding:40px;"><p style="white-space:pre-wrap">${esc(text)}</p><a href="${esc(url)}" style="display:inline-block;padding:12px 24px;background:#00a0dc;color:#fff;text-decoration:none;border-radius:12px;font-weight:bold;">فتح المزامنة</a><script>window.location.replace(${JSON.stringify(url)});<\/script></body></html>`;
+            const file = new File([html], `sync-${store === 'customers' ? 'customer' : 'item'}.html`, { type: 'text/html' });
+            try { await navigator.clipboard.writeText(text); showToast('نُسخ النص، ألصقه إن لم يظهر مع الملف.'); } catch { }
+            if (navigator.canShare?.({ files: [file] })) {
+                try { await navigator.share({ text, files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+            }
+            make('a', { href: URL.createObjectURL(file), download: file.name }).click();
+        }
+        // What a shared reference opens.
+        async function showRecord(store, id, waiting) {
+            const rows = await txAll(store);
+            let r = rows.find(x => x.id === id) || rows.find(x => sameId(x, id));
+            if (r?.mergedInto) r = rows.find(x => x.id === r.mergedInto) || r;
+            if (waiting && !el('records-panel')) return;
+            if (!r) {
+                if (!waiting) openPanel(make('p', { textContent: 'هذا السجل ليس في جهازك. اطلب من المرسل «مزامنة» له، أو سجّل الدخول للمزامنة.' }));
+                return setTimeout(() => showRecord(store, id, true), 2000);
+            }
+            openPanel(
+                ...(/^data:image\//.test(r.image || '') ? [make('img', { src: r.image, className: 'mx-auto max-h-60 rounded-xl border border-slate-200' })] : []),
+                make('div', { className: 'font-black text-sm whitespace-pre-wrap', textContent: recordLines(store, r).join('\n') }),
+                uiButton('فتح في القائمة', async () => {
+                    el('records-panel').remove();
+                    await Promise.all([fetchCustomers(), fetchCatalog()]);
+                    switchMainTab(store);
+                    (store === 'customers' ? openCustomerDialog : openCatalogDialog)(r.id);
+                }));
         }
         function closeIncomingListsModal() { pendingIncomingQuickLists = null; el('incoming-lists-modal')?.classList.add('hidden'); }
         async function applyIncomingQuickLists(mode) {
             if (!pendingIncomingQuickLists) return;
             const incCust = Array.isArray(pendingIncomingQuickLists.customers) ? pendingIncomingQuickLists.customers : [];
             const incCat = Array.isArray(pendingIncomingQuickLists.catalog) ? pendingIncomingQuickLists.catalog : [];
-            if (mode === 'replace' && pendingIncomingQuickLists.single) return;
             if (mode === 'replace') {
                 if (!confirm('سيُستبدل ما في هذا الجهاز من القوائم بالقوائم الواردة. متابعة؟')) return;
                 if (incCust.length) for (const c of customersCache) await txDel('customers', c.id);
@@ -2613,7 +2648,7 @@
             const inbox = await caches.open('luluah-lp-inbox'), item = await inbox.match('file');
             if (!item) return;
             await inbox.delete('file');
-            const text = await item.text(), link = text.match(/#(z|data|lists|request)=[^\s"'<>]+/);
+            const text = await item.text(), link = text.match(/#(z|data|lists|request|l)=[^\s"'<>]+/);
             if (link && !text.trimStart().startsWith('{')) history.replaceState(null, '', link[0]);
             else await applySync(text);
         }
@@ -2879,7 +2914,10 @@
             const hash = window.location.hash || '';
             if (!hash || hash.length < 2) return;
             try {
-                if (hash.startsWith('#o=')) {
+                if (hash.startsWith('#c=') || hash.startsWith('#p=')) {
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                    await showRecord(hash[1] === 'c' ? 'customers' : 'catalog', decodeURIComponent(hash.slice(3)));
+                } else if (hash.startsWith('#o=')) {
                     history.replaceState(null, '', window.location.pathname + window.location.search);
                     const link = new URLSearchParams(hash.slice(1));
                     await showTask(link.get('o'), false, link.get('n') || undefined);
@@ -2895,7 +2933,6 @@
                     if (payload && (Array.isArray(payload.customers) || Array.isArray(payload.catalog))) {
                         pendingIncomingQuickLists = payload;
                         el('incoming-lists-body').innerHTML = `<div>عدد العملاء الواردين: <strong>${[].concat(payload.customers || []).length}</strong></div><div>عدد البنود الواردة: <strong>${[].concat(payload.catalog || []).length}</strong></div>`;
-                        el('incoming-replace').classList.toggle('hidden', !!payload.single);
                         el('incoming-lists-modal')?.classList.remove('hidden');
                     }
                     history.replaceState(null, '', window.location.pathname + window.location.search);
