@@ -217,6 +217,28 @@
                 </div>
             </div>
 
+            <!-- Payments Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold text-[#0a364c]">💵 الدفعات</h3>
+                    <button type="button" onclick="editPayment()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">+ دفعة</button>
+                </div>
+                <div id="payments-list" class="space-y-2"></div>
+                <div id="payment-form" class="hidden space-y-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <input id="pay-amount" type="number" step="0.01" min="0" placeholder="المبلغ (ر.س)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                    <div id="pay-methods" class="grid grid-cols-3 gap-2"></div>
+                    <div id="pay-receipt-row" class="flex gap-2">
+                        <input id="pay-receipt" type="url" dir="ltr" size="1" placeholder="رابط صورة التحويل (Google Drive)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                        <button type="button" onclick="openLink(el('pay-receipt').value)" class="shrink-0 bg-white border border-slate-300 text-slate-800 text-xs font-bold px-3 rounded-xl">فتح</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="savePayment()" class="flex-1 bg-emerald-600 text-white text-xs font-extrabold py-2.5 rounded-xl">حفظ الدفعة</button>
+                        <button type="button" onclick="closePaymentForm()" class="bg-white border border-slate-300 text-slate-700 text-xs font-bold px-4 rounded-xl">إغلاق</button>
+                    </div>
+                </div>
+                <div id="payments-summary" class="text-xs font-bold text-slate-700 pt-2 border-t border-slate-100"></div>
+            </div>
+
             <!-- Print Files Card -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <div class="flex items-center justify-between">
@@ -713,6 +735,20 @@
         const shipAddress = s => [s?.city, s?.address].filter(Boolean).join('، ');
         const recipientOf = o => [o.shipping?.recipient || o.customer || '', o.shipping?.recipientPhone || o.customerPhone || ''];
 
+        // Phones are kept the local way: no spaces and no Saudi country code.
+        const localPhone = v => {
+            const t = String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069()-]/g, '');
+            const local = t.replace(/^(\+|00)?966(?=0?\d{8,9}$)/, '');
+            return local !== t && !local.startsWith('0') ? '0' + local : local;
+        };
+        // Applied when a phone box is left, so typing is never disturbed.
+        document.addEventListener('change', e => {
+            if (e.target.type !== 'tel') return;
+            const v = localPhone(e.target.value);
+            if (v === e.target.value) return;
+            e.target.value = v; e.target.dispatchEvent(new Event('input', { bubbles: true }));
+        }, true);
+
         let db = null;
         let ordersCache = [];
         let customersCache = [];
@@ -1118,12 +1154,13 @@
         function observeRecord(rec) {
             Object.values(rec.fieldUpdatedAt || {}).forEach(observe);
             (rec.items || []).forEach(observeRecord);
+            (rec.payments || []).forEach(observeRecord);
         }
 
         // Field-level merge: for each field the later date wins.
         function mergeRec(local, inc) {
             const out = clone(local), dates = { ...local.fieldUpdatedAt };
-            const skip = ['id', 'items', 'notes', 'printFiles', 'removedFiles', 'aliases', 'fieldUpdatedAt', 'updatedAt', 'createdAt'];
+            const skip = ['id', 'items', 'payments', 'notes', 'printFiles', 'removedFiles', 'aliases', 'fieldUpdatedAt', 'updatedAt', 'createdAt'];
             const walk = (target, source, prefix) => {
                 for (const [k, v] of Object.entries(source)) {
                     if (k === '__proto__' || (!prefix && skip.includes(k))) continue;
@@ -1143,6 +1180,7 @@
                 out[name] = [...map.values()];
             };
             list('items', mergeRec);
+            list('payments', mergeRec);
             list('notes', a => a);
             list('printFiles', a => a);
             const removed = [...new Set([...(local.removedFiles || []), ...(inc.removedFiles || [])])];
@@ -1220,8 +1258,9 @@
         async function stampOrder(o) {
             await linkOrder(o);
             const old = await getStoredOrder(o.id), now = hlc();
-            stampFields(o, old, now, ['items', 'notes', 'printFiles']);
+            stampFields(o, old, now, ['items', 'payments', 'notes', 'printFiles']);
             for (const it of o.items || []) stampFields(it, (old.items || []).find(x => x.id === it.id) || {}, now);
+            for (const it of o.payments || []) stampFields(it, (old.payments || []).find(x => x.id === it.id) || {}, now);
         }
 
         function switchMainTab(tab) {
@@ -1401,7 +1440,7 @@
                     </div>
                     <div class="flex items-center gap-2">${thumb(raw.image || customerImage(raw))}<div class="text-sm font-extrabold text-slate-800">${o.customer || 'عميل غير محدد'}</div></div>
                     <div class="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>${(o.items||[]).filter(i=>!i.deleted).length} بنود · ${deptOf(o)}</span>
+                        <span>${(o.items||[]).filter(i=>!i.deleted).length} بنود · ${deptOf(o)}${livePayments(o).length && remainingOf(o) > 0 ? ` · <b class="text-amber-700">${balanceText(o)}</b>` : ''}</span>
                         <strong class="text-emerald-700">${formatMoney(tot.grand)} ر.س</strong>
                     </div>
                     <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
@@ -1486,6 +1525,7 @@
             currentOrder.fieldUpdatedAt = { ...currentOrder.fieldUpdatedAt, status: now, state: now };
             currentOrder.updatedAt = Date.now();
             statusDismissed = ''; renderStageControls(); scheduleAutoSave(true);
+            if ((id === 'shipping' || id === 'delivery') && remainingOf(currentOrder) > 0) showToast(`تنبيه: ${balanceText(currentOrder)}`);
         }
         function renderOrderEditor() {
             if (!currentOrder) return;
@@ -1505,7 +1545,7 @@
             if (el('ord-discount')) el('ord-discount').value = currentOrder.discount || 0;
             if (el('ord-shipping-fee')) el('ord-shipping-fee').value = currentOrder.shippingFee || 0;
             if (el('ord-terms')) el('ord-terms').value = currentOrder.terms || '';
-            renderShipping();
+            renderShipping(); closePaymentForm();
             if (el('btn-cancel-order')) el('btn-cancel-order').textContent = currentOrder.status === 'cancelled' ? 'استعادة الطلب' : 'إلغاء الطلب';
             renderOrderImage(); renderOrderItems(); renderPrintFiles(); renderOrderNotes(); updateTotalsUI();
         }
@@ -1523,7 +1563,7 @@
             let c;
             try { [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false }); } catch { return; }
             if (!c) return;
-            const name = c.name?.[0] || '', phone = c.tel?.[0] || '';
+            const name = c.name?.[0] || '', phone = localPhone(c.tel?.[0]);
             if (target === 'dialog') {
                 if (!el('cust-dlg-name').value && !el('cust-dlg-name').disabled) el('cust-dlg-name').value = name;
                 if (phone) el('cust-dlg-phone').value = phone;
@@ -1549,6 +1589,7 @@
             if (el('tot-sub')) el('tot-sub').textContent = `${formatMoney(tot.sub)} ر.س`;
             if (el('tot-vat')) el('tot-vat').textContent = `${formatMoney(tot.vat)} ر.س`;
             if (el('tot-grand')) el('tot-grand').textContent = `${formatMoney(tot.grand)} ر.س`;
+            renderPayments();
         }
         function onVatInclusiveToggle(checked) {
             if (!currentOrder) return;
@@ -1873,8 +1914,9 @@
             s[field] = val; currentOrder.updatedAt = Date.now();
             scheduleAutoSave();
         }
-        function openShipLink(field) {
-            const url = (String(currentOrder?.shipping?.[field] || '').match(/https?:\/\/[^\s"<>]+/) || [])[0];
+        function openShipLink(field) { openLink(currentOrder?.shipping?.[field]); }
+        function openLink(value) {
+            const url = (String(value || '').match(/https?:\/\/[^\s"<>]+/) || [])[0];
             if (!url) return showToast('لا يوجد رابط.');
             window.open(url, '_blank', 'noopener');
         }
@@ -1937,8 +1979,9 @@
             await linkOrder(form);
             const before = await getStoredOrder(form.id), base = bases.get(form) || before, now = hlc();
             form.updatedAt = Date.now();
-            stampFields(form, base, now, ['items', 'notes', 'printFiles']);
+            stampFields(form, base, now, ['items', 'payments', 'notes', 'printFiles']);
             for (const it of form.items || []) stampFields(it, (base.items || []).find(x => x.id === it.id) || {}, now);
+            for (const it of form.payments || []) stampFields(it, (base.payments || []).find(x => x.id === it.id) || {}, now);
             const mine = clone(form);
             // Changed behind the form (sync, import, another window): merge field by field.
             const changed = !!before.id && !!base.id && JSON.stringify(before) !== JSON.stringify(base);
@@ -1968,13 +2011,13 @@
             const last = note ? (noteText(note).match(/"([^"]*)"$/) || [])[1] : statusLabel({ status: 'new' });
             return last === statusLabel(o);
         }
-        function statusBar(text, action, run) {
+        function statusBar(text, action, run, dismiss) {
             closeStatusShare();
             document.body.append(make('div', { id: 'status-share-bar', className: 'fixed bottom-20 left-3 right-3 z-40 flex items-center justify-between gap-2 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3' },
                 make('span', { className: 'text-xs font-bold', textContent: text }),
                 make('div', { className: 'flex items-center gap-1 shrink-0' },
                     make('button', { type: 'button', textContent: action, className: 'bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl', onclick: run }),
-                    make('button', { type: 'button', textContent: '✕', title: 'إخفاء', className: 'text-slate-300 text-sm px-2 py-2', onclick: () => { statusDismissed = statusKey(); closeStatusShare(); } }))));
+                    make('button', { type: 'button', textContent: '✕', title: 'إخفاء', className: 'text-slate-300 text-sm px-2 py-2', onclick: () => { closeStatusShare(); if (dismiss) return dismiss(); statusDismissed = statusKey(); } }))));
         }
         const statusKey = () => currentOrder ? `${currentOrder.id}|${statusLabel(currentOrder)}` : '';
         function syncStatusBar() {
@@ -2502,12 +2545,103 @@
                 + `<div>أجرة الشحن تُدفع لشركة الشحن عند الاستلام${Number(o.shippingFee) > 0 ? ` (${formatMoney(o.shippingFee)} ر.س)` : ''}.</div>`;
             return h;
         }
+        // The work order says only whether money is still due: no amounts, no transfers.
+        function workPaymentsHtml(o) {
+            if (!(computeOrderTotals(o).grand > 0)) return '';
+            const due = remainingOf(o) > 0;
+            return `<div class="rounded-xl p-3 border-2 text-center text-sm font-black" style="border-color:${due ? '#b45309' : '#047857'};background:${due ? '#fef3c7' : '#d1fae5'};color:${due ? '#92400e' : '#065f46'}">${due ? '⚠️ بقي على الطلب دفعات' : '✅ لم يبقَ على الطلب دفعات'}</div>`;
+        }
         function workExtrasHtml(o) {
             const files = (o.printFiles || []).filter(f => !f.deleted && f.url);
-            const notes = newestFirst(o).filter(n => !/^تغيير /.test(n.text || '')).slice(0, 5);
+            const notes = newestFirst(o).filter(n => !n.pay && !/^تغيير /.test(n.text || '')).slice(0, 5);
             const box = (t, body) => `<div class="rounded-xl p-3 border border-slate-200 text-xs space-y-1"><div class="font-extrabold text-[#0a364c]">${t}</div>${body}</div>`;
             return (files.length ? box('🖨️ ملفات الطباعة', files.map(f => /^https?:\/\/[^\s"<>]+$/.test(f.url) ? `<div><a href="${f.url}" target="_blank" rel="noopener" style="color:#0369a1;text-decoration:underline">${f.name || f.url}</a></div>` : `<div>${f.name || f.url}</div>`).join('')) : '')
                 + (notes.length ? box('💬 التوجيهات والملاحظات', notes.map(n => `<div>• ${n.text} <span class="text-slate-400">(${n.byName || 'موظف'})</span></div>`).join('')) : '');
+        }
+        // Payments are a record for follow-up; nothing here checks that the money arrived.
+        const PAY_METHODS = { transfer: 'تحويل', cash: 'نقد', card: 'شبكة' };
+        const money2 = v => Math.round((Number(v) || 0) * 100) / 100;
+        const livePayments = o => (o.payments || []).filter(x => !x.canceled);
+        const paidOf = o => money2(livePayments(o).reduce((a, x) => a + (Number(x.amount) || 0), 0));
+        const remainingOf = o => money2(computeOrderTotals(o).grand - paidOf(o));
+        // An unpriced order has no remainder to speak of.
+        const balanceText = o => {
+            if (!(computeOrderTotals(o).grand > 0)) return '';
+            const r = remainingOf(o);
+            return r > 0 ? `المتبقي ${formatMoney(r)} ر.س` : r < 0 ? `زيادة ${formatMoney(-r)} ر.س` : 'سُدّد المبلغ كاملاً';
+        };
+        const paymentText = x => `${formatMoney(x.amount)} ر.س (${PAY_METHODS[x.method] || ''})`;
+        let payDraft = null;
+        function renderPayments() {
+            const list = el('payments-list');
+            if (!list || !currentOrder) return;
+            list.replaceChildren(...(currentOrder.payments || []).map(x => {
+                const parts = [make('div', { className: `font-extrabold ${x.canceled ? 'line-through text-slate-400' : 'text-[#0a364c]'}`, textContent: paymentText(x) }),
+                    make('div', { className: 'text-[10px] text-slate-500', textContent: `${formatTime(x.at)} · ${x.byName || 'موظف'}${x.canceled ? ' · ملغاة' : ''}` })];
+                const tools = [];
+                if (!x.canceled) {
+                    if (x.method === 'transfer') tools.push(x.receiptUrl ? uiButton('الإيصال', () => openLink(x.receiptUrl))
+                        : make('span', { className: 'text-[10px] font-bold text-amber-800 bg-amber-100 rounded-lg px-2 py-1', textContent: 'بلا إيصال' }));
+                    tools.push(uiButton('تعديل', () => editPayment(x.id)),
+                        make('button', { type: 'button', textContent: 'إلغاء', className: 'text-rose-700 text-xs font-bold px-2', onclick: () => cancelPayment(x.id) }));
+                }
+                return make('div', { className: 'flex flex-wrap items-center justify-between gap-2 border border-slate-200 rounded-xl px-3 py-2 text-xs' },
+                    make('div', {}, ...parts), make('div', { className: 'flex items-center gap-1' }, ...tools));
+            }));
+            const total = computeOrderTotals(currentOrder).grand;
+            el('payments-summary').textContent = [`الإجمالي ${formatMoney(total)}`, `المدفوع ${formatMoney(paidOf(currentOrder))}`, balanceText(currentOrder)].filter(Boolean).join(' · ');
+        }
+        function editPayment(id) {
+            if (!currentOrder) return;
+            const x = (currentOrder.payments || []).find(y => y.id === id);
+            payDraft = { id: x?.id || '', method: x?.method || 'transfer' };
+            el('pay-amount').value = x?.amount || '';
+            el('pay-receipt').value = x?.receiptUrl || '';
+            el('payment-form').classList.remove('hidden');
+            showPayMethod();
+        }
+        function showPayMethod() {
+            el('pay-methods').replaceChildren(...Object.entries(PAY_METHODS).map(([k, textContent]) => make('button', {
+                type: 'button', textContent, onclick: () => { payDraft.method = k; showPayMethod(); },
+                className: `text-xs font-bold py-2.5 rounded-xl border ${k === payDraft.method ? 'bg-[#0a364c] text-white border-[#0a364c]' : 'bg-white text-slate-700 border-slate-300'}`
+            })));
+            el('pay-receipt-row').classList.toggle('hidden', payDraft.method !== 'transfer');
+        }
+        function closePaymentForm() { payDraft = null; el('payment-form')?.classList.add('hidden'); }
+        async function savePayment() {
+            if (!currentOrder || !payDraft) return;
+            const amount = money2(el('pay-amount').value);
+            if (!(amount > 0)) return showToast('أدخل المبلغ.');
+            const raw = el('pay-receipt').value.trim(), receiptUrl = payDraft.method === 'transfer' ? (raw.match(/https?:\/\/[^\s"<>]+/) || [])[0] || '' : '';
+            if (payDraft.method === 'transfer' && raw && !receiptUrl) return showToast('الرابط غير صحيح.');
+            const list = currentOrder.payments = currentOrder.payments || [], s = getStaffProfile();
+            const old = list.find(x => x.id === payDraft.id);
+            let line = '';
+            if (old) {
+                const before = paymentText(old), changed = old.amount !== amount || old.method !== payDraft.method;
+                Object.assign(old, { amount, method: payDraft.method, receiptUrl });
+                if (changed) line = `عُدّلت دفعة من ${before} إلى ${paymentText(old)}`;
+            } else {
+                const now = Date.now(), x = { id: uid('PY'), amount, method: payDraft.method, receiptUrl, at: now, byName: s.name || 'موظف', createdAt: now };
+                list.push(x); line = `دفعة ${paymentText(x)}`;
+            }
+            closePaymentForm();
+            await logPayment(line);
+        }
+        async function cancelPayment(id) {
+            const x = currentOrder?.payments?.find(y => y.id === id);
+            if (!x || !confirm(`إلغاء الدفعة ${paymentText(x)}؟`)) return;
+            x.canceled = true; closePaymentForm();
+            await logPayment(`أُلغيت دفعة ${paymentText(x)}`);
+        }
+        // Saving a payment is itself the confirmation, so its line is written at once.
+        async function logPayment(line) {
+            const orderId = currentOrder.id, s = getStaffProfile(), id = uid('NT');
+            if (line) (currentOrder.notes = currentOrder.notes || []).unshift({ id, pay: true, text: [line, balanceText(currentOrder)].filter(Boolean).join('، '),
+                byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+            currentOrder.updatedAt = Date.now(); renderPayments(); renderOrderNotes();
+            clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
+            if (line && currentOrder?.id === orderId) statusBar('سُجّلت في التحديثات', 'مشاركة', () => { closeStatusShare(); openShare(id, true); }, syncStatusBar);
         }
         const DOC_TITLES = { quote: 'عرض أسعار', invoice: 'فاتورة ضريبية', workorder: 'أمر تشغيل', delivery: 'سند تسليم', shipping: 'سند شحن', po: 'أمر شراء مورد' };
         const DOC_TITLES_EN = { quote: 'QUOTATION', invoice: 'TAX INVOICE', workorder: 'WORK ORDER', delivery: 'DELIVERY NOTE', shipping: 'SHIPPING NOTE', po: 'PURCHASE ORDER' };
@@ -2587,13 +2721,14 @@
                         <thead class="bg-[#0a364c] text-white"><tr><th class="py-2 px-2 w-10">#</th><th class="py-2 px-2 text-right">وصف البند</th><th class="py-2 px-2 w-20">الكمية</th><th class="py-2 px-2 w-20">الوحدة</th>${isFinancial ? `<th class="py-2 px-2 w-24">السعر</th><th class="py-2 px-2 w-28">الإجمالي</th>` : ''}</tr></thead>
                         <tbody>${rowsHtml || `<tr><td colspan="${isFinancial ? 6 : 4}" class="py-6 text-center text-slate-400">لا توجد بنود</td></tr>`}</tbody>
                     </table>
-                    ${work ? `<div class="rounded-xl p-3 border-2 border-[#0a364c] text-xs leading-relaxed"><div class="font-extrabold text-[#0a364c] mb-1">🚚 التسليم والشحن</div>${shippingDocHtml(order, true)}</div>` + workExtrasHtml(order) : ''}
+                    ${work ? `<div class="rounded-xl p-3 border-2 border-[#0a364c] text-xs leading-relaxed"><div class="font-extrabold text-[#0a364c] mb-1">🚚 التسليم والشحن</div>${shippingDocHtml(order, true)}</div>` + workPaymentsHtml(order) + workExtrasHtml(order) : ''}
                     ${isFinancial ? `<div class="flex justify-end"><div class="w-72 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1.5">
                         <div class="flex justify-between"><span>المجموع قبل الضريبة:</span><strong>${formatMoney(tot.sub)} ر.س</strong></div>
                         ${Number(order.discount) > 0 ? `<div class="flex justify-between text-rose-700"><span>الخصم:</span><strong>- ${formatMoney(order.discount)} ر.س</strong></div>` : ''}
                         <div class="flex justify-between"><span>ضريبة القيمة المضافة (15%):</span><strong>${formatMoney(tot.vat)} ر.س</strong></div>
                         <div class="flex justify-between text-sm text-[#0a364c] pt-1.5 border-t border-slate-300"><span>الصافي النهائي:</span><strong>${formatMoney(tot.grand)} ر.س</strong></div>
                     </div></div>` : ''}
+                    ${['invoice', 'delivery', 'shipping'].includes(type) && livePayments(order).length ? `<div class="flex justify-end"><div class="w-72 border border-slate-300 rounded-xl p-3 text-xs space-y-1">${isFinancial ? `<div class="flex justify-between"><span>المدفوع:</span><strong>${formatMoney(paidOf(order))} ر.س</strong></div>` : ''}<div class="font-extrabold text-[#0a364c]">${balanceText(order)}</div></div></div>` : ''}
                     ${!work && order.terms ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line"><strong>الشروط والملاحظات:</strong>\n${order.terms}</div>` : ''}
                     <div class="grid grid-cols-2 gap-4 pt-2 text-xs">
                         <div class="border-t border-slate-300 pt-2"><span class="text-slate-500 font-bold">${work ? 'منشئ الأمر' : 'مسؤول المبيعات'}:</span> <strong class="text-[#0a364c]">${s.name || '—'}</strong></div>
