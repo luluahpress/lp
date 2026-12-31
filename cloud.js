@@ -207,6 +207,21 @@
         }, e => status(e.code === 'permission-denied' ? 'هذا الحساب غير مصرح له' : 'خطأ في المزامنة: ' + e.code));
     }
 
+    // Customers' answers. Recording one twice changes nothing, so the latest are simply read again.
+    let stopReplies = null;
+    function listenReplies() {
+        const q = fs.query(fs.collection(database, 'replies'), fs.orderBy('at', 'desc'), fs.limit(100));
+        stopReplies = fs.onSnapshot(q, snapshot => {
+            for (const change of snapshot.docChanges()) {
+                if (change.type === 'removed') continue;
+                const reply = change.doc.data();
+                // After the updates already queued, so the order it answers is here.
+                chain = chain.then(() => applyReply(reply)).catch(e => console.error(e));
+            }
+        // Refused until the rules for replies are published; the message link still works.
+        }, e => console.warn('replies', e.code));
+    }
+
     async function start() {
         const host = document.getElementById('orders-stats-strip');
         button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'المزامنة السحابية: جارٍ التحميل…',
@@ -219,9 +234,9 @@
             auth = au.getAuth(instance);
             database = fs.initializeFirestore(instance, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
             au.onAuthStateChanged(auth, u => {
-                user = u; stop?.(); stop = null;
+                user = u; stop?.(); stop = null; stopReplies?.(); stopReplies = null;
                 status(u ? `متصل: ${u.email} (اضغط للخروج)` : 'تسجيل الدخول للمزامنة');
-                if (u) { chain = chain.then(retrySetAside).catch(e => console.error(e)); listen(); checkStore().catch(e => console.error(e)).then(backfill).then(flush); }
+                if (u) { chain = chain.then(retrySetAside).catch(e => console.error(e)); listen(); setTimeout(() => { if (user) { stopReplies?.(); listenReplies(); } }, 4000); checkStore().catch(e => console.error(e)).then(backfill).then(flush); }
             });
             button.onclick = async () => {
                 try {

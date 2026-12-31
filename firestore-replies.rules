@@ -1,0 +1,12 @@
+    // ردود العملاء: يكتبها أي شخص معه رابط الرد، ولا يقرؤها إلا حساب المطبعة.
+    match /replies/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['id', 'order', 'note', 'stage', 'answer', 'text', 'at'])
+        && request.resource.data.id is string && request.resource.data.id.size() <= 50
+        && request.resource.data.order is string && request.resource.data.order.size() <= 60
+        && request.resource.data.note is string && request.resource.data.note.size() <= 60
+        && request.resource.data.stage in ['price_ok', 'design_ok', 'sample_ok']
+        && request.resource.data.answer in ['ok', 'change']
+        && request.resource.data.text is string && request.resource.data.text.size() <= 1000
+        && request.resource.data.at is int;
+      allow read: if request.auth != null && request.auth.token.email == 'lwlwtaltbytshrkt@gmail.com';
+    }

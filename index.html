@@ -217,6 +217,12 @@
                 </div>
             </div>
 
+            <!-- Materials Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
+                <label for="ord-materials" class="block text-sm font-extrabold text-[#0a364c]">🧱 المواد المطلوبة</label>
+                <textarea id="ord-materials" rows="2" oninput="onOrderFieldChange('materials', this.value)" placeholder="مثال: كرتون 350 جم، 200 فرخ" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></textarea>
+            </div>
+
             <!-- Payments Card -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <div class="flex items-center justify-between">
@@ -1542,6 +1548,7 @@
             if (el('ord-due-date')) el('ord-due-date').value = currentOrder.dueDate || '';
             if (el('ord-customer')) el('ord-customer').value = currentOrder.customer || '';
             if (el('ord-customer-phone')) el('ord-customer-phone').value = currentOrder.customerPhone || '';
+            if (el('ord-materials')) el('ord-materials').value = currentOrder.materials || '';
             if (el('ord-customer-tax')) el('ord-customer-tax').value = currentOrder.customerTaxNo || '';
             if (el('ord-vat-inclusive')) el('ord-vat-inclusive').checked = !!currentOrder.vatInclusive;
             if (el('ord-discount')) el('ord-discount').value = currentOrder.discount || 0;
@@ -2022,24 +2029,34 @@
             const last = note ? (noteText(note).match(/"([^"]*)"$/) || [])[1] : statusLabel({ status: 'new' });
             return last === statusLabel(o);
         }
-        function statusBar(text, action, run, dismiss) {
+        function statusBar(text, action, run, dismiss, extra) {
             closeStatusShare();
-            document.body.append(make('div', { id: 'status-share-bar', className: 'fixed bottom-20 left-3 right-3 z-40 flex items-center justify-between gap-2 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3' },
+            document.body.append(make('div', { id: 'status-share-bar', className: 'fixed bottom-20 left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3' },
+                ...(extra ? [extra] : []),
                 make('span', { className: 'text-xs font-bold', textContent: text }),
                 make('div', { className: 'flex items-center gap-1 shrink-0' },
                     make('button', { type: 'button', textContent: action, className: 'bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl', onclick: run }),
                     make('button', { type: 'button', textContent: '✕', title: 'إخفاء', className: 'text-slate-300 text-sm px-2 py-2', onclick: () => { closeStatusShare(); if (dismiss) return dismiss(); statusDismissed = statusKey(); } }))));
         }
         const statusKey = () => currentOrder ? `${currentOrder.id}|${statusLabel(currentOrder)}` : '';
+        // What is being typed for the change on screen, kept if the screen is redrawn.
+        let memoDraft = { key: '', text: '' };
         function syncStatusBar() {
-            closeStatusShare();
-            if (!currentOrder || el('editor-tab-view').classList.contains('hidden') || statusLogged(currentOrder) || statusDismissed === statusKey()) return;
-            statusBar(`صار الطلب: ${statusLabel(currentOrder)}`, 'إضافة للتحديثات', logStatus);
+            if (!currentOrder || el('editor-tab-view').classList.contains('hidden') || statusLogged(currentOrder) || statusDismissed === statusKey()) return closeStatusShare();
+            const key = statusKey();
+            if (el('status-share-bar')?.querySelector('textarea')?.dataset.key === key) return;
+            if (memoDraft.key !== key) memoDraft = { key, text: '' };
+            const box = make('textarea', { rows: 2, value: memoDraft.text, placeholder: sheetFor(currentOrder)?.to ? `ملاحظة تظهر في صورة ${sheetFor(currentOrder).to} (اختياري)` : 'ملاحظة مرافقة (اختياري)', ariaLabel: 'ملاحظة مرافقة',
+                className: 'w-full text-xs text-slate-900 bg-white rounded-xl px-3 py-2', oninput: e => { memoDraft.text = e.target.value; } });
+            box.dataset.key = key;
+            statusBar(`صار الطلب: ${statusLabel(currentOrder)}`, 'إضافة للتحديثات', logStatus, undefined, box);
         }
         async function logStatus() {
             if (!currentOrder || statusLogged(currentOrder)) return closeStatusShare();
             const [stage, stageState] = stageOf(currentOrder), s = getStaffProfile(), id = uid('NT'), orderId = currentOrder.id;
-            (currentOrder.notes = currentOrder.notes || []).unshift({ id, text: `تغيير إلى "${statusLabel(currentOrder)}"`, stage, stageState: stageState || '', byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+            const memo = memoDraft.key === statusKey() ? memoDraft.text.trim() : '';
+            memoDraft = { key: '', text: '' };
+            (currentOrder.notes = currentOrder.notes || []).unshift({ id, text: `تغيير إلى "${statusLabel(currentOrder)}"`, stage, stageState: stageState || '', ...(memo && { memo }), snap: { due: currentOrder.dueDate || '', items: (currentOrder.items || []).filter(i => !i.deleted).map(i => [i.desc || '', i.qty || 0]) }, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
             currentOrder.updatedAt = Date.now(); closeStatusShare(); renderOrderNotes();
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
             if (currentOrder?.id === orderId) statusBar('أُضيف إلى التحديثات', 'مشاركة', () => { closeStatusShare(); openShare(id, true); });
@@ -2295,9 +2312,10 @@
             if (!wrap || !currentOrder) return;
             const list = [...(currentOrder.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0));
             if (!list.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد تحديثات مسجلة بعد.</div>`; return; }
+            const snapHtml = n => n.snap?.items?.length ? `<details class="mt-1 text-slate-600"><summary class="text-[10px] font-bold">البنود وقت التحديث</summary>${n.snap.items.map(([d, q]) => `<div>• ${d} — ${q}</div>`).join('')}${n.snap.due ? `<div>التسليم: ${n.snap.due}</div>` : ''}</details>` : '';
             wrap.innerHTML = list.map(n => safe({ ...n, text: noteText(n) })).map(n => `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
-                    <div class="flex items-start justify-between gap-2"><div class="font-bold text-slate-800">${n.to ? `<span class="text-amber-700">إلى ${n.to}:</span> ` : ''}${n.text}</div><button type="button" data-id="${n.id}" onclick="openShare(this.dataset.id)" aria-label="مشاركة" title="مشاركة" class="text-emerald-700 shrink-0 p-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button></div>
+                    <div class="flex items-start justify-between gap-2"><div class="font-bold text-slate-800">${n.to ? `<span class="text-amber-700">إلى ${n.to}:</span> ` : ''}${n.text}${n.memo ? `<div class="font-normal text-slate-600 whitespace-pre-wrap mt-1">${n.memo}</div>` : ''}${snapHtml(n)}</div><button type="button" data-id="${n.id}" onclick="openShare(this.dataset.id)" aria-label="مشاركة" title="مشاركة" class="text-emerald-700 shrink-0 p-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button></div>
                     <div class="text-[10px] text-slate-500 mt-1">${n.byName || 'موظف'}${n.byPhone ? ` (${n.byPhone})` : ''} — ${n.dept || ''} · ${formatTime(n.at)}</div>
                 </div>`).join('');
         }
@@ -3070,7 +3088,7 @@
             const notes = newestFirst(o), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to), last = notes[0];
             const rows = [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', statusLabel(o)]];
             if (task) rows.push([`المطلوب من ${task.to}`, `${noteText(task)} (${task.byName || 'موظف'} · ${formatTime(task.at)})`]);
-            if (last && last !== task) rows.push(['آخر تحديث', `${noteText(last)} (${last.byName || 'موظف'})`]);
+            if (last && last !== task) rows.push(['آخر تحديث', `${noteText(last)}${last.memo ? ` — ${last.memo}` : ''} (${last.byName || 'موظف'})`]);
             return rows;
         }
         // The order travels inside the link itself, compressed, so no shared database is needed.
@@ -3085,7 +3103,7 @@
         }
         const sharedIds = () => { try { return JSON.parse(localStorage.getItem('luluah-lp-shared')) || []; } catch { return []; } };
         // One picture for the order, with the customer's name on a strip over them.
-        async function orderCard(o) {
+        async function orderCard(o, memo) {
             const load = src => new Promise(done => {
                 if (!/^data:image\//.test(src || '')) return done(null);
                 const img = new Image(); img.onload = () => done(img); img.onerror = () => done(null); img.src = src;
@@ -3096,7 +3114,20 @@
             try { await Promise.race([document.fonts.load('900 48px Cairo', 'عميل ORD 1'), new Promise(r => setTimeout(r, 1500))]); } catch { }
             const W = 800, H = picture ? Math.round(W * Math.min(1.25, Math.max(0.6, picture.height / picture.width))) : 420;
             const canvas = make('canvas', { width: W, height: H }), ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+            // The note goes under the picture, wrapped to its width.
+            const NOTE_FONT = '700 34px Cairo, sans-serif', lines = [];
+            ctx.font = NOTE_FONT;
+            for (const part of memo ? memo.split('\n') : []) {
+                let line = '';
+                for (const word of part.split(' ')) {
+                    const next = line ? `${line} ${word}` : word;
+                    if (line && ctx.measureText(next).width > W - 60) { lines.push(line); line = word; } else line = next;
+                }
+                lines.push(line);
+            }
+            if (lines.length > 8) lines.splice(8, lines.length, '…');
+            if (lines.length) canvas.height = H + lines.length * 52 + 32;
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, canvas.height);
             if (picture) {
                 const k = Math.min(W / picture.width, H / picture.height), w = picture.width * k, h = picture.height * k;
                 ctx.drawImage(picture, (W - w) / 2, (H - h) / 2, w, h);
@@ -3107,42 +3138,81 @@
             ctx.fillStyle = picture ? 'rgba(10, 54, 76, 0.82)' : '#0a364c'; ctx.fillRect(0, top, W, strip);
             ctx.fillStyle = '#fff'; ctx.font = '900 48px Cairo, sans-serif';
             ctx.fillText(o.customer || 'عميل غير محدد', W / 2, top + strip / 2, W - 40);
+            ctx.fillStyle = '#0f172a'; ctx.font = NOTE_FONT;
+            lines.forEach((line, i) => ctx.fillText(line, W / 2, H + 42 + i * 52, W - 40));
             const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
             return new File([blob], `${o.orderId}.jpg`, { type: 'image/jpeg' });
         }
         // Which sheet a change of status sends; more stages are added here.
-        const SHEETS = { production: { title: 'أمر تشغيل', files: ['print'] } };
+        const SHEETS = {
+            feasibility: { title: 'طلب دراسة', files: ['client'] },
+            pricing: { title: 'طلب تسعير', files: ['client'] },
+            design: { title: 'أمر تصميم', files: ['client'] },
+            sample: { title: 'أمر عينة', files: ['print'] },
+            materials: { title: 'طلب مواد', files: [], materials: true },
+            production: { title: 'أمر تشغيل', files: ['print'], delivery: true, payments: true },
+            finishing: { title: 'أمر تشطيب', files: ['print'] },
+            // Sheets the customer receives: our name on them, and no link into the app.
+            price_ok: { title: 'عرض سعر', files: [], to: 'العميل', prices: true, ask: 'مرفق عرض السعر لطلبكم.', reply: true },
+            design_ok: { title: 'طلب اعتماد تصميم', files: ['proof'], to: 'العميل', ask: 'مرفق تصميم طلبكم للاعتماد.', need: 'proof', reply: true },
+            sample_ok: { title: 'طلب اعتماد عينة', files: ['sample'], to: 'العميل', ask: 'مرفق صورة العينة لطلبكم للاعتماد.', need: 'sample', reply: true },
+            // The carrier is outside the shop too; our own courier opens the order.
+            shipping: { title: 'سند شحن', files: [], to: 'شركة الشحن', ask: 'مرفق سند الشحن.', delivery: true, parcel: true, links: ['map', 'waybill'] },
+            delivery: { title: 'سند تسليم', files: [], delivery: true, payments: true, links: ['map'] }
+        };
+        const SHIP_LINKS = { map: ['mapUrl', 'الموقع على الخريطة'], waybill: ['waybillUrl', 'بوليصة الشحن'] };
+        // A stage added in the settings has a plain work order of its own.
+        const sheetOfStage = id => Object.hasOwn(SHEETS, id) ? SHEETS[id] : DEFAULT_STAGES.some(x => x.id === id) ? null : { title: 'أمر عمل', files: [] };
         const sheetFor = (o, note) => {
             const [id, state] = note ? [note.stage, note.stageState] : stageOf(o);
-            return state === 'wait' && Object.hasOwn(SHEETS, id) ? SHEETS[id] : null;
+            return state === 'wait' && id ? sheetOfStage(id) : null;
         };
         // Laid out narrow with large type, so it reads in a chat without zooming. No prices.
-        function sheetHtml(o, sheet, by) {
+        const PAGE_ITEMS = 8;
+        function sheetHtml(o, sheet, by, memo, page = 0, pages = 1) {
             const d = safe(o), s = d.shipping || {}, m = shipMethod(s);
             const img = (src, size) => /^data:image\//.test(src || '') ? `<img src="${src}" style="width:${size}px;height:${size}px;object-fit:contain;border:1px solid #e2e8f0;border-radius:8px;flex:none">` : '';
             const block = (title, body) => `<div style="border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;margin-top:10px"><div style="font-weight:900;color:#0a364c;font-size:14px">${title}</div>${body}</div>`;
-            const items = (d.items || []).filter(i => !i.deleted).map((it, n) => `<div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #e2e8f0;padding:9px 0">
+            const items = (d.items || []).filter(i => !i.deleted).slice(page * PAGE_ITEMS, (page + 1) * PAGE_ITEMS).map((it, k, _, n = page * PAGE_ITEMS + k) => `<div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #e2e8f0;padding:9px 0">
                 ${img(it.image, 64)}<div style="flex:1;min-width:0;font-weight:700;font-size:16px;white-space:pre-wrap">${n + 1}. ${it.desc || ''}</div>
-                <div style="flex:none;text-align:center"><div style="font-weight:900;font-size:20px">${it.qty || 0}</div><div style="font-size:12px;color:#64748b">${it.unit || 'حبة'}</div></div></div>`).join('');
-            const notes = newestFirst(d).filter(n => !n.pay && !n.stage && !/^تغيير /.test(n.text || '')).slice(0, 5);
+                <div style="flex:none;text-align:center"><div style="font-weight:900;font-size:20px">${it.qty || 0}</div><div style="font-size:12px;color:#64748b">${it.unit || 'حبة'}</div></div>${sheet.prices ? `
+                <div style="flex:none;width:96px;text-align:left"><div style="font-weight:900;font-size:16px">${formatMoney((Number(it.qty) || 0) * (Number(it.unitPrice) || 0))}</div><div style="font-size:12px;color:#64748b">× ${formatMoney(it.unitPrice || 0)}</div></div>` : ''}</div>`).join('');
             let ship = `<div>${SHIP_METHODS[m]} — ${recipientOf(d).filter(Boolean).join(' ')}</div>`;
             if (m !== 'pickup' && shipAddress(s)) ship += `<div>${shipAddress(s)}</div>`;
             if (m === 'shipping' && s.carrier) ship += `<div>شركة الشحن: ${s.carrier}</div>`;
-            return `<div style="background:#0a364c;color:#fff;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center">
-                    <div style="font-weight:900;font-size:26px">${sheet.title}</div><div style="font-size:12px;text-align:left" dir="ltr">${d.orderId}</div></div>
-                <div style="display:flex;gap:10px;align-items:center;margin-top:10px">${img(d.image, 84)}<div style="flex:1;font-weight:900;font-size:21px;color:#0a364c">${d.customer || 'عميل غير محدد'}</div></div>
+            const c = safe(getCompanyInfo()), staff = safe(getStaffProfile());
+            const brand = sheet.to ? `<div style="text-align:center;margin-bottom:8px"><div style="font-weight:900;font-size:20px;color:#0a364c">${c.nameAr}</div><div style="font-size:12px;color:#00a0dc;font-weight:700" dir="ltr">${[c.website, staff.phone].filter(Boolean).join(' · ')}</div></div>` : '';
+            let priced = '';
+            if (sheet.prices && page === pages - 1) {
+                const tot = computeOrderTotals(o), line = (a, b, big) => `<div style="display:flex;justify-content:space-between;${big ? 'font-weight:900;font-size:20px;color:#0a364c;border-top:2px solid #0a364c;margin-top:4px;padding-top:4px' : ''}"><span>${a}</span><span>${b}</span></div>`;
+                priced = `<div style="margin-top:10px">${line('المجموع قبل الضريبة', `${formatMoney(tot.sub)} ر.س`)}${Number(o.discount) > 0 ? line('الخصم', `${formatMoney(o.discount)} ر.س`) : ''}${line('ضريبة القيمة المضافة 15%', `${formatMoney(tot.vat)} ر.س`)}${line('الإجمالي', `${formatMoney(tot.grand)} ر.س`, true)}</div>`
+                    + (d.terms ? block('الشروط', `<div style="white-space:pre-wrap">${d.terms}</div>`) : '')
+                    + (staff.bankAccount ? block('حساب التحويل', `<div style="white-space:pre-wrap">${staff.bankAccount}</div>`) : '')
+                    + (companyStampDataUrl ? `<div style="margin-top:8px;text-align:left"><img src="${companyStampDataUrl}" style="height:100px;max-width:170px;object-fit:contain"></div>` : '');
+            }
+            return `${brand}<div style="background:#0a364c;color:#fff;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center">
+                    <div style="font-weight:900;font-size:26px">${sheet.title}</div><div style="font-size:12px;text-align:left" dir="ltr">${d.orderId}${pages > 1 ? `<div dir="rtl">صفحة ${page + 1} من ${pages}</div>` : ''}</div></div>
+                ${sheet.parcel ? block('المستلم', `<div style="font-weight:900;font-size:22px">${recipientOf(d)[0]}</div><div style="font-weight:900;font-size:20px;direction:ltr;text-align:right">${recipientOf(d)[1]}</div><div style="font-size:17px;white-space:pre-wrap">${shipAddress(s)}</div>`) : `<div style="display:flex;gap:10px;align-items:center;margin-top:10px">${img(d.image, 84)}<div style="flex:1;font-weight:900;font-size:21px;color:#0a364c">${d.customer || 'عميل غير محدد'}</div></div>
                 <div style="border:2px solid #0a364c;border-radius:12px;padding:8px 12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center">
-                    <span style="font-weight:700;color:#475569">التسليم المطلوب</span><span style="font-weight:900;font-size:22px" dir="ltr">${d.dueDate || '—'}</span></div>
+                    <span style="font-weight:700;color:#475569">${sheet.to ? 'موعد التسليم' : 'التسليم المطلوب'}</span><span style="font-weight:900;font-size:22px" dir="ltr">${d.dueDate || '—'}</span></div>`}
                 <div style="margin-top:6px">${items || '<div style="padding:10px 0">لا توجد بنود.</div>'}</div>
-                ${notes.length ? block('التوجيهات والملاحظات', notes.map(n => `<div style="white-space:pre-wrap">• ${n.text}</div>`).join('')) : ''}
-                ${block('التسليم', ship)}
-                <div style="margin-top:10px">${workPaymentsHtml(d)}</div>
-                <div style="margin-top:10px;font-size:11px;color:#64748b;text-align:center">أُرسل ${formatTime(Date.now())} · ${safe({ by }).by || 'موظف'}</div>`;
+                ${page < pages - 1 ? '' : [
+                    priced,
+                    sheet.materials ? block('المواد المطلوبة', `<div style="white-space:pre-wrap;font-size:16px">${d.materials || 'لم تُكتب.'}</div>`) : '',
+                    memo ? block('ملاحظة', `<div style="white-space:pre-wrap;font-size:16px">${safe({ memo }).memo}</div>`) : '',
+                    sheet.delivery && !sheet.parcel ? block('التسليم', ship) : '',
+                    sheet.payments ? `<div style="margin-top:10px">${workPaymentsHtml(d)}</div>` : ''].join('')}
+                <div style="margin-top:10px;font-size:11px;color:#64748b;text-align:center">أُرسل ${formatTime(Date.now())} ${sheet.to ? '' : ` · ${safe({ by }).by || 'موظف'}`}</div>`;
         }
-        async function sheetImage(o, sheet, by) {
+        async function sheetImages(o, sheet, by, memo) {
+            const pages = Math.max(1, Math.ceil((o.items || []).filter(i => !i.deleted).length / PAGE_ITEMS)), files = [];
+            for (let page = 0; page < pages; page++) files.push(await sheetImage(o, sheet, by, memo, page, pages));
+            return files;
+        }
+        async function sheetImage(o, sheet, by, memo, page, pages) {
             const box = make('div', { dir: 'rtl' });
             box.style.cssText = 'position:fixed;left:-10000px;top:0;width:440px;padding:14px;background:#fff;color:#0f172a;font-family:Cairo,sans-serif;font-size:14px;line-height:1.6';
-            box.innerHTML = sheetHtml(o, sheet, by);
+            box.innerHTML = sheetHtml(o, sheet, by, memo, page, pages);
             // Tailwind makes pictures blocks, which pushes html2canvas's text downwards.
             const fix = make('style', { textContent: 'img{display:inline-block!important}' });
             document.head.append(fix); document.body.append(box);
@@ -3151,7 +3221,7 @@
                 await Promise.all([...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
                 const canvas = await html2canvas(box, { scale: 2.5, backgroundColor: '#ffffff' });
                 const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
-                return new File([blob], `${o.orderId}-${sheet.title.replace(/ /g, '-')}.jpg`, { type: 'image/jpeg' });
+                return new File([blob], `${o.orderId}-${sheet.title.replace(/ /g, '-')}${pages > 1 ? `-${page + 1}` : ''}.jpg`, { type: 'image/jpeg' });
             } finally { box.remove(); fix.remove(); }
         }
         async function openShare(noteId, justAdded) {
@@ -3164,7 +3234,7 @@
             else {
                 old = !justAdded && (sharedIds().includes(note.id) || (note.to ? notes.find(n => n.to) : notes[0]) !== note);
                 const title = old ? `تذكير ${note.to ? 'بتوجيه' : 'بتحديث'} سابق (${formatTime(note.at)})` : note.to ? 'توجيه' : 'تحديث';
-                text = `${title}${note.to ? ` إلى ${note.to}` : ''}: ${noteText(note)}\n${head}\nمن: ${note.byName || 'موظف'}`;
+                text = `${title}${note.to ? ` إلى ${note.to}` : ''}: ${noteText(note)}${note.memo ? `\nملاحظة: ${note.memo}` : ''}\n${head}\nمن: ${note.byName || 'موظف'}`;
             }
             const url = await packLink({ ...await orderPacket(o), _task: true, ...(note && { _note: note.id }) });
             const done = () => {
@@ -3200,13 +3270,30 @@
             const option = (label, onclick, main, off) => make('button', { type: 'button', textContent: label, onclick, disabled: off,
                 className: `w-full rounded-xl font-extrabold ${main ? 'text-sm py-3.5 bg-emerald-600 text-white' : 'text-xs py-2.5 bg-white border border-slate-300 text-slate-800'}${off ? ' opacity-40' : ''}` });
             const sheet = note?.to ? null : sheetFor(o, note);
-            const sheetFile = sheet && await sheetImage(o, sheet, getStaffProfile().name).catch(() => null);
-            const card = sheetFile || await orderCard(o).catch(() => null);
+            // Only the note written with this change; older ones stay in the log.
+            const [stage, state] = stageOf(o);
+            const memo = (note || notes.find(n => n.stage === stage && (n.stageState || '') === (state || '')))?.memo || '';
+            const sheets = sheet && await sheetImages(o, sheet, getStaffProfile().name, memo).catch(() => null);
+            const sheetFile = sheets?.[0];
+            // A payment is a short internal message, with no picture.
+            const card = sheetFile || (note?.pay ? null : await orderCard(o, memo).catch(() => null));
             // Links cannot be pressed inside a picture, so the chosen files go in the words.
-            const files = sheetFile ? (o.printFiles || []).filter(f => /^https?:\/\/\S+$/.test(f.url || '')) : [];
-            const picked = files.map(f => make('input', { type: 'checkbox', checked: sheet.files.includes(fileType(f)), className: 'w-4 h-4 shrink-0' }));
-            const sheetCaption = () => [[old && `تذكير (${formatTime(note.at)})`, `${sheet.title}: ${o.customer || '—'}`, o.dueDate && `التسليم: ${o.dueDate}`, `من: ${note?.byName || getStaffProfile().name || 'موظف'}`].filter(Boolean).join('\n'),
-                files.filter((f, i) => picked[i].checked).map(f => `${FILE_TYPES[fileType(f)]}: ${f.url}`).join('\n'),
+            const isLink = u => /^https?:\/\/\S+$/.test(u || '');
+            const files = sheetFile ? [...(o.printFiles || []).filter(f => isLink(f.url)),
+                ...(sheet.links || []).map(k => ({ url: o.shipping?.[SHIP_LINKS[k][0]], label: SHIP_LINKS[k][1] })).filter(f => isLink(f.url))] : [];
+            const labelOf = f => f.label || FILE_TYPES[fileType(f)];
+            const picked = files.map(f => make('input', { type: 'checkbox', checked: !!f.label || sheet.files.includes(fileType(f)), className: 'w-4 h-4 shrink-0' }));
+            const replyUrl = () => {
+                const data = { o: o.id, n: note?.id || '', s: stage, r: o.orderId, c: o.customer || '', p: getStaffProfile().phone || '',
+                    g: sheet.prices && computeOrderTotals(o).grand > 0 ? formatMoney(computeOrderTotals(o).grand) : '',
+                    f: files.filter((f, i) => picked[i].checked).map(f => f.url) };
+                const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                return `${new URL('reply.html', APP_BASE_URL).href}#r=${b64}`;
+            };
+            const sheetCaption = () => sheet.to ? [[old && `تذكير (${formatTime(note.at)})`, `السلام عليكم، ${sheet.ask}`, sheet.parcel && `المستلم: ${recipientOf(o).filter(Boolean).join(' — ')}`].filter(Boolean).join('\n'),
+                files.filter((f, i) => picked[i].checked).map(f => `${labelOf(f)}: ${f.url}`).join('\n'),
+                sheet.reply && `للرد بالموافقة أو التعديل:\n${replyUrl()}`].filter(Boolean).join('\n\n') : [[old && `تذكير (${formatTime(note.at)})`, `${sheet.title}: ${o.customer || '—'}`, o.dueDate && `التسليم: ${o.dueDate}`, `من: ${note?.byName || getStaffProfile().name || 'موظف'}`].filter(Boolean).join('\n'),
+                files.filter((f, i) => picked[i].checked).map(f => `${labelOf(f)}: ${f.url}`).join('\n'),
                 `فتح الطلب:\n${shortUrl}`].filter(Boolean).join('\n\n');
             const shortText = `${text}\n\nفتح الطلب:\n${shortUrl}`;
             // The customer's name is on the picture; the rest of the words go under it with the link.
@@ -3217,26 +3304,36 @@
             const shareCard = async () => {
                 if (!card) return sendText(shortText);
                 const words = sheetFile ? sheetCaption() : caption;
-                if (!await send({ text: words, files: [card] })) await sendText(sheetFile ? words : shortText);
+                if (!await send({ text: words, files: sheets || [card] })) await sendText(sheetFile ? words : shortText);
             };
+            const external = sheetFile && sheet.to;
+            // Colleagues get the small card: the customer's sheet is not theirs to forward.
+            const small = external ? await orderCard(o, memo).catch(() => null) : null;
+            const shareSmall = async () => { if (!small || !await send({ text: caption, files: [small] })) await sendText(shortText); };
             const options = [
-                option('للزملاء (رابط قصير)', shareCard, synced, !synced),
-                option('لمن لا مزامنة عنده (رابط كامل)', () => sendText(message), !synced)
+                option('للزملاء (رابط قصير)', external ? shareSmall : shareCard, synced && !external, !synced),
+                option('لمن لا مزامنة عنده (رابط كامل)', () => sendText(message), !synced && !external)
             ];
             if (!synced) options.unshift(options.splice(1, 1)[0]);
+            if (external) options.unshift(option(`إرسال إلى ${sheet.to}`, shareCard, true));
+            const warning = !sheetFile ? '' : sheet.prices && !(computeOrderTotals(o).grand > 0) ? 'لا توجد أسعار في الطلب.'
+                : sheet.need && !files.some(f => fileType(f) === sheet.need) ? `لا يوجد ملف من نوع «${FILE_TYPES[sheet.need]}».`
+                : sheet.delivery && !sheet.payments && shipMethod(o.shipping || {}) !== 'shipping' ? `طريقة التسليم في الطلب: «${SHIP_METHODS[shipMethod(o.shipping || {})]}».`
+                : sheet.parcel && !shipAddress(o.shipping || {}) ? 'لا يوجد عنوان للشحن.' : '';
             const preview = card && make('img', { src: URL.createObjectURL(card), alt: 'معاينة البطاقة', className: 'mx-auto w-44 rounded-xl border border-slate-200 shadow-sm' });
             openPanel(make('div', { className: 'bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2' },
                     make('div', { className: 'font-bold text-sm whitespace-pre-wrap', textContent: text }),
                     uiButton('📋 نسخ النص', copy)),
                 preview,
+                ...(warning ? [make('div', { className: 'bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-xs font-bold', textContent: `⚠️ ${warning}` })] : []),
                 ...(files.length ? [make('div', { className: 'border border-slate-200 rounded-xl p-3 space-y-1.5' },
                     make('div', { className: 'font-bold text-xs', textContent: 'روابط الملفات المرسلة' }),
                     ...files.map((f, i) => make('label', { className: 'flex items-center gap-2 text-xs' }, picked[i],
-                        make('span', { className: 'min-w-0 truncate', textContent: `${FILE_TYPES[fileType(f)]} — ${f.name || f.url}` }))))] : []),
+                        make('span', { className: 'min-w-0 truncate', textContent: `${labelOf(f)} — ${f.name || f.url}` }))))] : []),
                 make('div', { className: 'space-y-2' }, ...options),
                 make('div', { className: 'bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-[11px] leading-5 whitespace-pre-line', textContent: [
                     'للموظفين فقط: الرابط الكامل يحمل الطلب كله، ومنه سجل التحديثات. للعميل استخدم «محادثة العميل» أو عرض السعر PDF.',
-                    (sheetFile ? `• الرابط القصير: يُرسل صورة «${sheet.title}» وتحتها نص مختصر وروابط الملفات المختارة ورابط الطلب، لمن فعّل المزامنة.` : '• الرابط القصير: يُرسل صورة الطلب وعليها اسم العميل، وتحتها النص والرابط، لمن فعّل المزامنة.') + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
+                    (external ? `• الزر الأخضر: يرسل صورة «${sheet.title}» ونصاً موجهاً إلى ${sheet.to}، دون أي رابط للتطبيق.` : sheetFile ? `• الرابط القصير: يُرسل صورة «${sheet.title}» وتحتها نص مختصر وروابط الملفات المختارة ورابط الطلب، لمن فعّل المزامنة.` : '• الرابط القصير: يُرسل صورة الطلب وعليها اسم العميل، وتحتها النص والرابط، لمن فعّل المزامنة.') + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
                     '• الرابط الكامل: يعمل دون مزامنة، لكن الرسالة طويلة.'
                 ].join('\n') }));
         }
@@ -3263,6 +3360,39 @@
                     uiButton('تم', () => add(`تم: ${task?.text || 'المطلوب'}`)),
                     uiButton('عرض الطلب كاملاً', () => { el('records-panel').remove(); openOrder(order.orderId); })));
         }
+        // A customer's answer, from the shared database or from the link in his message.
+        // Its id names the log line, so the same answer is recorded once.
+        const REPLY_STAGES = { price_ok: 'عرض السعر', design_ok: 'التصميم', sample_ok: 'العينة' };
+        let replying = Promise.resolve();
+        const applyReply = r => replying = replying.then(() => recordReply(r), () => recordReply(r));
+        async function recordReply(r) {
+            if (!r || !/^RP-[\w-]{6,40}$/.test(r.id || '') || !Object.hasOwn(REPLY_STAGES, r.stage) || !['ok', 'change'].includes(r.answer)) return 'bad';
+            const found = (await txAll('orders')).find(o => sameId(o, r.order));
+            if (!found) return 'missing';
+            if ((found.notes || []).some(n => n.id === r.id)) return 'seen';
+            const open = currentOrder && sameId(currentOrder, found.id);
+            if (open) { clearTimeout(autoSaveTimer); await saveCurrentOrder(false); }
+            const stored = (await txAll('orders')).find(o => sameId(o, found.id));
+            const form = open ? currentOrder : clone(stored);
+            if (!open) bases.set(form, clone(stored));
+            const said = String(r.text || '').slice(0, 1000).trim();
+            const note = { id: r.id, byName: `${form.customer || 'العميل'} (العميل)`, dept: deptOf(form), at: Math.min(Number(r.at) || Date.now(), Date.now()) };
+            const asked = newestFirst(form).find(n => n.stage === r.stage && n.stageState === 'wait');
+            const [stage, state] = stageOf(form);
+            if (r.answer === 'change') Object.assign(note, { text: 'توجيه / ملاحظة', memo: said || 'طلب تعديلاً.' });
+            else if (stage === r.stage && state !== 'done' && (!r.note || !asked || asked.id === r.note)) {
+                form.status = r.stage; form.state = 'done';
+                Object.assign(note, { text: `تغيير إلى "${statusLabel(form)}"`, stage: r.stage, stageState: 'done', memo: ['بموافقة العميل.', said].filter(Boolean).join('\n') });
+            } else Object.assign(note, { text: `وافق العميل على ${REPLY_STAGES[r.stage]}`, memo: [said, 'لم تتغير المرحلة، لأنها تغيرت بعد الإرسال.'].filter(Boolean).join('\n') });
+            (form.notes = form.notes || []).unshift(note);
+            form.updatedAt = Date.now();
+            const run = () => writeOrder(form);
+            await (saving = saving.then(run, run));
+            await fetchAllOrders(); renderFilterChips(); renderOrdersList();
+            if (open && currentOrder === form) renderOrderEditor();
+            showToast(`وصل رد العميل: ${form.customer || form.orderId}`);
+            return 'done';
+        }
         window.addEventListener('hashchange', () => checkIncomingHash());
 
         async function checkIncomingHash() {
@@ -3277,6 +3407,13 @@
                     history.replaceState(null, '', window.location.pathname + window.location.search);
                     const link = new URLSearchParams(hash.slice(1));
                     await showTask(link.get('o'), false, link.get('n') || undefined);
+                } else if (hash.startsWith('#a=')) {
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                    const reply = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(hash.slice(3).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+                    const result = await applyReply(reply);
+                    if (result === 'missing') showToast('طلب هذا الرد ليس في جهازك بعد. سجّل الدخول للمزامنة ثم اضغط الرابط مرة أخرى.');
+                    else if (result === 'bad') showToast('رابط الرد غير صالح.');
+                    else await showTask(reply.order, false);
                 } else if (hash.startsWith('#request=')) {
                     answerRequest(JSON.parse(decodeURIComponent(hash.slice(9))));
                     history.replaceState(null, '', window.location.pathname + window.location.search);

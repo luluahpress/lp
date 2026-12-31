@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>رد العميل — لؤلؤة الطباعة</title>
+<style>
+  body{margin:0;background:#f1f5f9;color:#0f172a;font-family:Cairo,Tahoma,sans-serif;line-height:1.7}
+  main{max-width:460px;margin:0 auto;padding:16px}
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:12px}
+  h1{font-size:20px;margin:0;color:#0a364c;text-align:center}
+  h2{font-size:18px;margin:0 0 6px;color:#0a364c}
+  a.file{display:block;margin-top:8px;color:#0369a1;font-weight:700}
+  button,.wa{display:block;box-sizing:border-box;width:100%;border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:14px;padding:14px;margin-top:10px;font-family:inherit;font-weight:900;font-size:16px;text-align:center;text-decoration:none}
+  button[aria-pressed=true]{background:#0a364c;border-color:#0a364c;color:#fff}
+  #send,.wa{background:#059669;border-color:#059669;color:#fff}
+  textarea{box-sizing:border-box;width:100%;margin-top:10px;border:1px solid #cbd5e1;border-radius:12px;padding:10px;font-family:inherit;font-size:16px}
+  #error{color:#b91c1c;font-weight:700;margin:8px 0 0}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="card"><h1>شركة لؤلؤة الطباعة</h1></div>
+  <div class="card" id="bad" hidden>هذا الرابط غير مكتمل. اطلب من الموظف إرساله من جديد.</div>
+  <div id="page" hidden>
+    <div class="card"><h2 id="title"></h2><div id="info" style="white-space:pre-line"></div><div id="files"></div></div>
+    <div class="card" id="form">
+      <button type="button" id="ok" aria-pressed="false">✅ أوافق</button>
+      <button type="button" id="change" aria-pressed="false">✏️ تعديل أو استفسار</button>
+      <textarea id="text" rows="3" maxlength="1000" aria-label="ملاحظتك"></textarea>
+      <p id="error" aria-live="polite"></p>
+      <button type="button" id="send">إرسال</button>
+    </div>
+    <div class="card" id="done" hidden>شكراً لك. أكمل بإرسال الرسالة في واتساب.<a class="wa" id="wa">فتح واتساب</a></div>
+  </div>
+</main>
+<script>
+(() => {
+  const API = 'https://firestore.googleapis.com/v1/projects/luluah-lp/databases/(default)/documents/replies?key=AIzaSyDqp3cTtlaktTI1mA3Y80RToOlkNbcd1OM';
+  const WHAT = { price_ok: 'عرض السعر', design_ok: 'التصميم', sample_ok: 'العينة' };
+  const el = id => document.getElementById(id);
+  const encode = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+  let data, answer = '';
+  try { data = decode(location.hash.slice(3)); if (!location.hash.startsWith('#r=') || !data.o || !WHAT[data.s]) throw 0; }
+  catch { el('bad').hidden = false; return; }
+  el('page').hidden = false;
+  el('title').textContent = { price_ok: 'اعتماد عرض السعر', design_ok: 'اعتماد التصميم', sample_ok: 'اعتماد العينة' }[data.s];
+  el('info').textContent = [data.c, data.r && `رقم الطلب: ${data.r}`, data.g && `الإجمالي: ${data.g} ر.س`].filter(Boolean).join('\n');
+  for (const url of data.f || []) if (/^https?:\/\/\S+$/.test(url)) el('files').append(Object.assign(document.createElement('a'), { className: 'file', href: url, target: '_blank', rel: 'noopener', textContent: `عرض ${WHAT[data.s]} ↗` }));
+  const choose = value => {
+    answer = value;
+    el('ok').setAttribute('aria-pressed', value === 'ok'); el('change').setAttribute('aria-pressed', value === 'change');
+    el('text').placeholder = value === 'change' ? 'اكتب التعديل أو الاستفسار' : 'ملاحظة (اختياري)';
+    el('error').textContent = '';
+  };
+  choose('');
+  el('text').placeholder = 'ملاحظة (اختياري)';
+  el('ok').onclick = () => choose('ok');
+  el('change').onclick = () => { choose('change'); el('text').focus(); };
+  el('send').onclick = async () => {
+    const text = el('text').value.trim();
+    if (!answer) return el('error').textContent = 'اختر «أوافق» أو «تعديل أو استفسار».';
+    if (answer === 'change' && !text) return el('error').textContent = 'اكتب التعديل أو الاستفسار.';
+    el('send').disabled = true; el('send').textContent = 'جارٍ الإرسال…';
+    const reply = { id: 'RP-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), order: data.o, note: data.n || '', stage: data.s, answer, text, at: Date.now() };
+    const fields = Object.fromEntries(Object.entries(reply).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v }]));
+    // If this fails, the link in the WhatsApp message still carries the reply to the shop.
+    try { await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }), signal: AbortSignal.timeout(8000) }); } catch {}
+    const staff = `${location.href.split('#')[0].replace(/reply\.html.*$/, '')}#a=${encode(reply)}`;
+    const words = [answer === 'ok' ? `أوافق على ${WHAT[data.s]} للطلب ${data.r || ''}.` : `تعديل أو استفسار بخصوص ${WHAT[data.s]} للطلب ${data.r || ''}:`, text, `تسجيل الرد:\n${staff}`].filter(Boolean).join('\n\n');
+    let phone = String(data.p || '').replace(/\D/g, '');
+    if (phone.startsWith('00')) phone = phone.slice(2); else if (phone.startsWith('0')) phone = '966' + phone.slice(1);
+    el('wa').href = `https://wa.me/${phone}?text=${encodeURIComponent(words)}`;
+    el('form').hidden = true; el('done').hidden = false;
+    location.href = el('wa').href;
+  };
+})();
+</script>
+</body>
+</html>
