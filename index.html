@@ -133,7 +133,7 @@
         <section id="editor-tab-view" class="hidden space-y-4">
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="switchMainTab('orders')" class="text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl">← الطلبات</button>
+                    <button type="button" onclick="closeOrder()" class="flex items-center gap-1.5 text-xs font-extrabold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-300 px-3 py-2 rounded-xl whitespace-nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>إغلاق وعودة</button>
                     <div>
                         <div class="text-sm sm:text-base font-extrabold text-[#0a364c]" id="editor-order-title">طلب جديد</div>
                         <div class="text-[11px] text-slate-500 font-semibold" id="editor-order-meta">—</div>
@@ -1861,10 +1861,19 @@
             if (el('customer-suggest') && !el('customer-suggest').contains(e.target) && e.target !== el('ord-customer')) el('customer-suggest').classList.add('hidden');
         });
         let autoSaveTimer = null;
+        // Saves what is still waiting, then leaves no order open. An untouched new order is not saved.
+        async function closeOrder() {
+            clearTimeout(autoSaveTimer);
+            if (unsaved) await saveCurrentOrder(false);
+            unsaved = false; currentOrder = null; switchMainTab('orders');
+        }
+        let unsaved = false;
         function scheduleAutoSave(immediate = false) {
             if (!currentOrder) return;
+            unsaved = true;
             clearTimeout(autoSaveTimer);
             const runSave = async () => {
+                unsaved = false;
                 await saveCurrentOrder(false);
                 if (el('editor-order-meta') && currentOrder) el('editor-order-meta').textContent = `آخر تحديث: ${formatTime(currentOrder.updatedAt)}`;
                 showToast('تم الحفظ');
