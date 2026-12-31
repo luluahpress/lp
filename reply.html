@@ -37,14 +37,43 @@
 </main>
 <script>
 (() => {
-  const API = 'https://firestore.googleapis.com/v1/projects/luluah-lp/databases/(default)/documents/replies?key=AIzaSyDqp3cTtlaktTI1mA3Y80RToOlkNbcd1OM';
+  const DB = 'https://firestore.googleapis.com/v1/projects/luluah-lp/databases/(default)/documents/';
+  const KEY = 'key=AIzaSyDqp3cTtlaktTI1mA3Y80RToOlkNbcd1OM';
+  const ask = (path, options) => fetch(`${DB}${path}${path.includes('?') ? '&' : '?'}${KEY}`, { signal: AbortSignal.timeout(8000), ...options });
   const WHAT = { price_ok: 'عرض السعر', design_ok: 'التصميم', sample_ok: 'العينة' };
   const el = id => document.getElementById(id);
   const encode = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
-  let data, answer = '';
-  try { data = decode(location.hash.slice(3)); if (!location.hash.startsWith('#r=') || !data.o || !WHAT[data.s]) throw 0; }
-  catch { el('bad').hidden = false; return; }
+  let data, key = '', answer = '';
+  const answered = () => { el('page').hidden = false; el('form').hidden = true; el('done').hidden = false; el('wa').hidden = true; el('done').firstChild.textContent = 'سبق الرد على هذا الطلب. للتعديل أو الاستفسار راسلنا في واتساب.'; };
+  const fail = text => { el('bad').hidden = false; el('bad').textContent = text; };
+  (async () => {
+  try {
+    const hash = location.hash.slice(1);
+    if (/^[A-Za-z0-9]{12}$/.test(hash)) {
+      key = hash;
+      const found = await ask(`links/${key}`);
+      if (found.status === 404) return fail('هذا الرابط غير صالح. اطلب من الموظف إرساله من جديد.');
+      if (!found.ok) return fail('تعذر فتح الرابط الآن. تأكد من الإنترنت ثم أعد المحاولة.');
+      data = JSON.parse((await found.json()).fields.data.stringValue);
+    } else {
+      if (!hash.startsWith('r=')) throw 0;
+      data = decode(hash.slice(2));
+      key = /^[A-Za-z0-9]{12}$/.test(data.k) ? data.k : '';
+    }
+    if (!data.o || !WHAT[data.s] || !key) throw 0;
+  } catch (e) { return fail(e?.name === 'TimeoutError' || e?.name === 'TypeError' ? 'تعذر فتح الرابط الآن. تأكد من الإنترنت ثم أعد المحاولة.' : 'هذا الرابط غير مكتمل. اطلب من الموظف إرساله من جديد.'); }
+  // It may be opened any number of times, but answered once: here, or on another phone.
+  let used = false;
+  try { used = !!localStorage.getItem('reply-' + key); } catch {}
+  if (!used) try { used = (await ask(`replies/${key}`)).ok; } catch {}
+  // Tell the shop it was opened, once; not from a phone that has the staff app.
+  let staffPhone = false;
+  try { staffPhone = !!localStorage.getItem('luluah-lp-device'); } catch {}
+  if (!staffPhone && data.n) {
+    const fields = { order: { stringValue: data.o }, note: { stringValue: data.n }, at: { integerValue: String(Date.now()) } };
+    ask(`opens?documentId=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) }).catch(() => {});
+  }
   el('page').hidden = false;
   el('title').textContent = { price_ok: 'اعتماد عرض السعر', design_ok: 'اعتماد التصميم', sample_ok: 'اعتماد العينة' }[data.s];
   el('info').textContent = [data.c, data.r && `رقم الطلب: ${data.r}`, data.g && `الإجمالي: ${data.g} ر.س`].filter(Boolean).join('\n');
@@ -64,11 +93,17 @@
     if (!answer) return el('error').textContent = 'اختر «أوافق» أو «تعديل أو استفسار».';
     if (answer === 'change' && !text) return el('error').textContent = 'اكتب التعديل أو الاستفسار.';
     el('send').disabled = true; el('send').textContent = 'جارٍ الإرسال…';
-    const reply = { id: 'RP-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), order: data.o, note: data.n || '', stage: data.s, answer, text, at: Date.now() };
+    const reply = { id: 'RP-' + key, order: data.o, note: data.n || '', stage: data.s, answer, text, at: Date.now() };
     const fields = Object.fromEntries(Object.entries(reply).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v }]));
     // If this fails, the link in the WhatsApp message still carries the reply to the shop.
-    try { await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }), signal: AbortSignal.timeout(8000) }); } catch {}
-    const staff = `${location.href.split('#')[0].replace(/reply\.html.*$/, '')}#a=${encode(reply)}`;
+    let saved = false;
+    try {
+      const sent = await ask(`replies?documentId=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+      if (sent.status === 409) return answered();
+      saved = sent.ok;
+    } catch {}
+    try { localStorage.setItem('reply-' + key, '1'); } catch {}
+    const staff = `${location.href.split('#')[0].replace(/reply\.html.*$/, '')}#a=${saved ? key : encode(reply)}`;
     const words = [answer === 'ok' ? `أوافق على ${WHAT[data.s]} للطلب ${data.r || ''}.` : `تعديل أو استفسار بخصوص ${WHAT[data.s]} للطلب ${data.r || ''}:`, text, `تسجيل الرد:\n${staff}`].filter(Boolean).join('\n\n');
     let phone = String(data.p || '').replace(/\D/g, '');
     if (phone.startsWith('00')) phone = phone.slice(2); else if (phone.startsWith('0')) phone = '966' + phone.slice(1);
@@ -76,6 +111,8 @@
     el('form').hidden = true; el('done').hidden = false;
     location.href = el('wa').href;
   };
+  if (used) answered();
+  })();
 })();
 </script>
 </body>

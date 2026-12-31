@@ -1165,6 +1165,12 @@
         }
 
         // Field-level merge: for each field the later date wins.
+        const NOTE_MARKS = ['shared', 'opened', 'custOpened'];
+        function mergeNote(a, b) {
+            const out = { ...a };
+            for (const k of NOTE_MARKS) if (b[k] && (!out[k] || b[k].at < out[k].at)) out[k] = b[k];
+            return out;
+        }
         function mergeRec(local, inc) {
             const out = clone(local), dates = { ...local.fieldUpdatedAt };
             const skip = ['id', 'items', 'payments', 'notes', 'printFiles', 'removedFiles', 'aliases', 'fieldUpdatedAt', 'updatedAt', 'createdAt'];
@@ -1188,7 +1194,7 @@
             };
             list('items', mergeRec);
             list('payments', mergeRec);
-            list('notes', a => a);
+            list('notes', mergeNote);
             list('printFiles', mergeRec);
             const removed = [...new Set([...(local.removedFiles || []), ...(inc.removedFiles || [])])];
             if (removed.length) { out.removedFiles = removed; out.printFiles = (out.printFiles || []).filter(f => !removed.includes(f.id)); }
@@ -2312,10 +2318,13 @@
             if (!wrap || !currentOrder) return;
             const list = [...(currentOrder.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0));
             if (!list.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد تحديثات مسجلة بعد.</div>`; return; }
+            // Nothing is said until a shared link has been opened.
+            const markHtml = n => [n.opened && [n.opened.by, n.opened.at], n.custOpened && [`العميل ${currentOrder.customer || ''}`.trim(), n.custOpened.at]].filter(Boolean)
+                .map(([who, at]) => `<div class="mt-1 text-[11px] font-bold text-emerald-700">تمت المشاركة وفتح الرابط: ${safe({ who }).who}، ${formatTime(at)}</div>`).join('');
             const snapHtml = n => n.snap?.items?.length ? `<details class="mt-1 text-slate-600"><summary class="text-[10px] font-bold">البنود وقت التحديث</summary>${n.snap.items.map(([d, q]) => `<div>• ${d} — ${q}</div>`).join('')}${n.snap.due ? `<div>التسليم: ${n.snap.due}</div>` : ''}</details>` : '';
             wrap.innerHTML = list.map(n => safe({ ...n, text: noteText(n) })).map(n => `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
-                    <div class="flex items-start justify-between gap-2"><div class="font-bold text-slate-800">${n.to ? `<span class="text-amber-700">إلى ${n.to}:</span> ` : ''}${n.text}${n.memo ? `<div class="font-normal text-slate-600 whitespace-pre-wrap mt-1">${n.memo}</div>` : ''}${snapHtml(n)}</div><button type="button" data-id="${n.id}" onclick="openShare(this.dataset.id)" aria-label="مشاركة" title="مشاركة" class="text-emerald-700 shrink-0 p-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button></div>
+                    <div class="flex items-start justify-between gap-2"><div class="font-bold text-slate-800">${n.to ? `<span class="text-amber-700">إلى ${n.to}:</span> ` : ''}${n.text}${n.memo ? `<div class="font-normal text-slate-600 whitespace-pre-wrap mt-1">${n.memo}</div>` : ''}${markHtml(n)}${snapHtml(n)}</div><button type="button" data-id="${n.id}" onclick="openShare(this.dataset.id)" aria-label="مشاركة" title="مشاركة" class="text-emerald-700 shrink-0 p-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button></div>
                     <div class="text-[10px] text-slate-500 mt-1">${n.byName || 'موظف'}${n.byPhone ? ` (${n.byPhone})` : ''} — ${n.dept || ''} · ${formatTime(n.at)}</div>
                 </div>`).join('');
         }
@@ -3240,6 +3249,7 @@
             const done = () => {
                 if (note) try { localStorage.setItem('luluah-lp-shared', JSON.stringify([...sharedIds(), note.id].slice(-500))); } catch { }
                 el('records-panel')?.remove();
+                if (note) markNote(o.id, note.id, 'shared', { at: Date.now(), device: deviceId() });
             };
             const send = async data => {
                 if (!navigator.share || (data.files && !navigator.canShare?.(data))) return false;
@@ -3283,12 +3293,23 @@
                 ...(sheet.links || []).map(k => ({ url: o.shipping?.[SHIP_LINKS[k][0]], label: SHIP_LINKS[k][1] })).filter(f => isLink(f.url))] : [];
             const labelOf = f => f.label || FILE_TYPES[fileType(f)];
             const picked = files.map(f => make('input', { type: 'checkbox', checked: !!f.label || sheet.files.includes(fileType(f)), className: 'w-4 h-4 shrink-0' }));
-            const replyUrl = () => {
-                const data = { o: o.id, n: note?.id || '', s: stage, r: o.orderId, c: o.customer || '', p: getStaffProfile().phone || '',
+            // The link carries only a key; its details wait in the database. Until they are
+            // confirmed there (or without sync), the details travel inside the link instead.
+            let reply = null;
+            const prepareReply = () => {
+                const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+                const key = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => abc[x % abc.length]).join('');
+                const mine = reply = { key, saved: false, data: { o: o.id, n: note?.id || '', s: stage, r: o.orderId, c: o.customer || '', p: getStaffProfile().phone || '',
                     g: sheet.prices && computeOrderTotals(o).grand > 0 ? formatMoney(computeOrderTotals(o).grand) : '',
-                    f: files.filter((f, i) => picked[i].checked).map(f => f.url) };
-                const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-                return `${new URL('reply.html', APP_BASE_URL).href}#r=${b64}`;
+                    f: files.filter((f, i) => picked[i].checked).map(f => f.url) } };
+                window.cloudLink?.(key, mine.data).then(() => { mine.saved = true; }).catch(e => console.warn('link', e.code || e));
+            };
+            if (sheetFile && sheet.reply) { prepareReply(); picked.forEach(box => box.onchange = prepareReply); }
+            const replyUrl = () => {
+                const page = new URL('reply.html', APP_BASE_URL).href;
+                if (reply.saved) return `${page}#${reply.key}`;
+                const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ ...reply.data, k: reply.key })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                return `${page}#r=${b64}`;
             };
             const sheetCaption = () => sheet.to ? [[old && `تذكير (${formatTime(note.at)})`, `السلام عليكم، ${sheet.ask}`, sheet.parcel && `المستلم: ${recipientOf(o).filter(Boolean).join(' — ')}`].filter(Boolean).join('\n'),
                 files.filter((f, i) => picked[i].checked).map(f => `${labelOf(f)}: ${f.url}`).join('\n'),
@@ -3347,6 +3368,8 @@
                 return;
             }
             const notes = newestFirst(order), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to);
+            const linked = notes.find(n => n.id === noteId);
+            if (linked && linked.shared?.device !== deviceId()) markNote(order.id, linked.id, 'opened', { by: getStaffProfile().name || 'موظف', at: Date.now() });
             const add = async text => {
                 const s = getStaffProfile();
                 loadOrder((await txAll('orders')).find(o => o.id === order.id));
@@ -3356,8 +3379,6 @@
             };
             openPanel(...taskRows(order, noteId).map(([k, v]) => make('div', {}, make('div', { className: 'text-slate-500', textContent: k }), make('div', { className: 'font-black text-sm', textContent: v }))),
                 make('div', { className: 'flex flex-wrap gap-2 pt-2' },
-                    uiButton('استلمت المهمة', () => add('استلمت المهمة')),
-                    uiButton('تم', () => add(`تم: ${task?.text || 'المطلوب'}`)),
                     uiButton('عرض الطلب كاملاً', () => { el('records-panel').remove(); openOrder(order.orderId); })));
         }
         // A customer's answer, from the shared database or from the link in his message.
@@ -3365,6 +3386,29 @@
         const REPLY_STAGES = { price_ok: 'عرض السعر', design_ok: 'التصميم', sample_ok: 'العينة' };
         let replying = Promise.resolve();
         const applyReply = r => replying = replying.then(() => recordReply(r), () => recordReply(r));
+        const deviceId = () => { try { return JSON.parse(localStorage.getItem('luluah-lp-device')) || ''; } catch { return ''; } };
+        const markNote = (orderId, noteId, key, value) => {
+            const job = async () => {
+                const has = o => o?.notes?.find(n => n.id === noteId);
+                const found = (await txAll('orders')).find(o => sameId(o, orderId));
+                if (!has(found) || has(found)[key]) return;
+                const open = currentOrder && sameId(currentOrder, found.id);
+                if (open) { clearTimeout(autoSaveTimer); await saveCurrentOrder(false); }
+                const stored = (await txAll('orders')).find(o => sameId(o, found.id));
+                const form = open ? currentOrder : clone(stored);
+                if (!open) bases.set(form, clone(stored));
+                const note = has(form);
+                if (!note || note[key]) return;
+                note[key] = value;
+                const run = () => writeOrder(form);
+                await (saving = saving.then(run, run));
+                await fetchAllOrders();
+                if (open && currentOrder === form) renderOrderNotes();
+            };
+            return replying = replying.then(job, job);
+        };
+        // The customer's reply page reports that it was opened.
+        const applyOpen = x => markNote(String(x?.order || ''), String(x?.note || ''), 'custOpened', { at: Math.min(Number(x?.at) || Date.now(), Date.now()) });
         async function recordReply(r) {
             if (!r || !/^RP-[\w-]{6,40}$/.test(r.id || '') || !Object.hasOwn(REPLY_STAGES, r.stage) || !['ok', 'change'].includes(r.answer)) return 'bad';
             const found = (await txAll('orders')).find(o => sameId(o, r.order));
@@ -3384,6 +3428,9 @@
                 form.status = r.stage; form.state = 'done';
                 Object.assign(note, { text: `تغيير إلى "${statusLabel(form)}"`, stage: r.stage, stageState: 'done', memo: ['بموافقة العميل.', said].filter(Boolean).join('\n') });
             } else Object.assign(note, { text: `وافق العميل على ${REPLY_STAGES[r.stage]}`, memo: [said, 'لم تتغير المرحلة، لأنها تغيرت بعد الإرسال.'].filter(Boolean).join('\n') });
+            // An answer shows that the request was opened.
+            const sentLine = (form.notes || []).find(n => n.id === r.note);
+            if (sentLine && !sentLine.custOpened) sentLine.custOpened = { at: note.at };
             (form.notes = form.notes || []).unshift(note);
             form.updatedAt = Date.now();
             const run = () => writeOrder(form);
@@ -3409,7 +3456,10 @@
                     await showTask(link.get('o'), false, link.get('n') || undefined);
                 } else if (hash.startsWith('#a=')) {
                     history.replaceState(null, '', window.location.pathname + window.location.search);
-                    const reply = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(hash.slice(3).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+                    const value = hash.slice(3);
+                    const reply = /^[A-Za-z0-9]{12}$/.test(value) ? await window.cloudReply?.(value).catch(() => null)
+                        : JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+                    if (!reply) return showToast('تعذر جلب الرد. سجّل الدخول للمزامنة ثم اضغط الرابط مرة أخرى.');
                     const result = await applyReply(reply);
                     if (result === 'missing') showToast('طلب هذا الرد ليس في جهازك بعد. سجّل الدخول للمزامنة ثم اضغط الرابط مرة أخرى.');
                     else if (result === 'bad') showToast('رابط الرد غير صالح.');

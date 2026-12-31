@@ -208,7 +208,7 @@
     }
 
     // Customers' answers. Recording one twice changes nothing, so the latest are simply read again.
-    let stopReplies = null;
+    let stopReplies = null, stopOpens = null;
     function listenReplies() {
         const q = fs.query(fs.collection(database, 'replies'), fs.orderBy('at', 'desc'), fs.limit(100));
         stopReplies = fs.onSnapshot(q, snapshot => {
@@ -222,6 +222,24 @@
         }, e => console.warn('replies', e.code));
     }
 
+    // What a reply link needs, stored under the link's key; and the one answer to it.
+    function listenOpens() {
+        const q = fs.query(fs.collection(database, 'opens'), fs.orderBy('at', 'desc'), fs.limit(100));
+        stopOpens = fs.onSnapshot(q, snapshot => {
+            for (const change of snapshot.docChanges()) {
+                if (change.type === 'removed') continue;
+                const opened = change.doc.data();
+                chain = chain.then(() => applyOpen(opened)).catch(e => console.error(e));
+            }
+        }, e => console.warn('opens', e.code));
+    }
+
+    window.cloudLink = async (key, data) => user ? fs.setDoc(fs.doc(database, 'links', key), { data: JSON.stringify(data), at: fs.serverTimestamp() }) : Promise.reject(new Error('signed out'));
+    window.cloudReply = async key => {
+        for (let i = 0; !user && i < 40; i++) await new Promise(r => setTimeout(r, 250));
+        return user ? (await fs.getDoc(fs.doc(database, 'replies', key))).data() : null;
+    };
+
     async function start() {
         const host = document.getElementById('orders-stats-strip');
         button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'المزامنة السحابية: جارٍ التحميل…',
@@ -234,9 +252,9 @@
             auth = au.getAuth(instance);
             database = fs.initializeFirestore(instance, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
             au.onAuthStateChanged(auth, u => {
-                user = u; stop?.(); stop = null; stopReplies?.(); stopReplies = null;
+                user = u; stop?.(); stop = null; stopReplies?.(); stopReplies = null; stopOpens?.(); stopOpens = null;
                 status(u ? `متصل: ${u.email} (اضغط للخروج)` : 'تسجيل الدخول للمزامنة');
-                if (u) { chain = chain.then(retrySetAside).catch(e => console.error(e)); listen(); setTimeout(() => { if (user) { stopReplies?.(); listenReplies(); } }, 4000); checkStore().catch(e => console.error(e)).then(backfill).then(flush); }
+                if (u) { chain = chain.then(retrySetAside).catch(e => console.error(e)); listen(); setTimeout(() => { if (user) { stopReplies?.(); listenReplies(); stopOpens?.(); listenOpens(); } }, 4000); checkStore().catch(e => console.error(e)).then(backfill).then(flush); }
             });
             button.onclick = async () => {
                 try {
