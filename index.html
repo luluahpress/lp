@@ -1155,6 +1155,7 @@
             Object.values(rec.fieldUpdatedAt || {}).forEach(observe);
             (rec.items || []).forEach(observeRecord);
             (rec.payments || []).forEach(observeRecord);
+            (rec.printFiles || []).forEach(observeRecord);
         }
 
         // Field-level merge: for each field the later date wins.
@@ -1182,7 +1183,7 @@
             list('items', mergeRec);
             list('payments', mergeRec);
             list('notes', a => a);
-            list('printFiles', a => a);
+            list('printFiles', mergeRec);
             const removed = [...new Set([...(local.removedFiles || []), ...(inc.removedFiles || [])])];
             if (removed.length) { out.removedFiles = removed; out.printFiles = (out.printFiles || []).filter(f => !removed.includes(f.id)); }
             out.fieldUpdatedAt = dates;
@@ -1261,6 +1262,7 @@
             stampFields(o, old, now, ['items', 'payments', 'notes', 'printFiles']);
             for (const it of o.items || []) stampFields(it, (old.items || []).find(x => x.id === it.id) || {}, now);
             for (const it of o.payments || []) stampFields(it, (old.payments || []).find(x => x.id === it.id) || {}, now);
+            for (const it of o.printFiles || []) stampFields(it, (old.printFiles || []).find(x => x.id === it.id) || {}, now);
         }
 
         function switchMainTab(tab) {
@@ -1814,11 +1816,19 @@
             if (!files.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد ملفات أو روابط مرفقة.</div>`; return; }
             wrap.innerHTML = files.map(safe).map((f, i) => `
                 <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                    <select aria-label="نوع الملف" onchange="setFileType(${i}, this.value)" class="shrink-0 text-[11px] font-bold border border-slate-300 rounded-lg px-1 py-1.5 bg-white">${Object.entries(FILE_TYPES).map(([k, v]) => `<option value="${k}" ${fileType(f) === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
                     ${/^https?:\/\/[^\s"<>]+$/.test(f.url || '')
                         ? `<a href="${f.url}" target="_blank" rel="noopener" class="min-w-0 font-bold text-sky-700 underline truncate">${String(f.name || f.url).replace(/</g, '&lt;')}</a>`
                         : `<span class="min-w-0 font-bold text-slate-700 truncate">${String(f.name || f.url || 'ملف').replace(/</g, '&lt;')}</span>`}
                     <button type="button" onclick="(currentOrder.removedFiles=currentOrder.removedFiles||[]).push(currentOrder.printFiles[${i}].id);currentOrder.printFiles.splice(${i},1);renderPrintFiles();scheduleAutoSave(true)" class="text-rose-600 font-bold">×</button>
                 </div>`).join('');
+        }
+        const FILE_TYPES = { client: 'من العميل', proof: 'تصميم للاعتماد', sample: 'صورة العينة', print: 'ملف طباعة', other: 'أخرى' };
+        const fileType = f => Object.hasOwn(FILE_TYPES, f.type) ? f.type : 'other';
+        function setFileType(i, type) {
+            const f = currentOrder?.printFiles?.[i];
+            if (!f) return;
+            f.type = type; currentOrder.updatedAt = Date.now(); scheduleAutoSave(true);
         }
         function addPrintFile() {
             if (!currentOrder) return;
@@ -1982,6 +1992,7 @@
             stampFields(form, base, now, ['items', 'payments', 'notes', 'printFiles']);
             for (const it of form.items || []) stampFields(it, (base.items || []).find(x => x.id === it.id) || {}, now);
             for (const it of form.payments || []) stampFields(it, (base.payments || []).find(x => x.id === it.id) || {}, now);
+            for (const it of form.printFiles || []) stampFields(it, (base.printFiles || []).find(x => x.id === it.id) || {}, now);
             const mine = clone(form);
             // Changed behind the form (sync, import, another window): merge field by field.
             const changed = !!before.id && !!base.id && JSON.stringify(before) !== JSON.stringify(base);
@@ -3099,6 +3110,50 @@
             const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
             return new File([blob], `${o.orderId}.jpg`, { type: 'image/jpeg' });
         }
+        // Which sheet a change of status sends; more stages are added here.
+        const SHEETS = { production: { title: 'أمر تشغيل', files: ['print'] } };
+        const sheetFor = (o, note) => {
+            const [id, state] = note ? [note.stage, note.stageState] : stageOf(o);
+            return state === 'wait' && Object.hasOwn(SHEETS, id) ? SHEETS[id] : null;
+        };
+        // Laid out narrow with large type, so it reads in a chat without zooming. No prices.
+        function sheetHtml(o, sheet, by) {
+            const d = safe(o), s = d.shipping || {}, m = shipMethod(s);
+            const img = (src, size) => /^data:image\//.test(src || '') ? `<img src="${src}" style="width:${size}px;height:${size}px;object-fit:contain;border:1px solid #e2e8f0;border-radius:8px;flex:none">` : '';
+            const block = (title, body) => `<div style="border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;margin-top:10px"><div style="font-weight:900;color:#0a364c;font-size:14px">${title}</div>${body}</div>`;
+            const items = (d.items || []).filter(i => !i.deleted).map((it, n) => `<div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #e2e8f0;padding:9px 0">
+                ${img(it.image, 64)}<div style="flex:1;min-width:0;font-weight:700;font-size:16px;white-space:pre-wrap">${n + 1}. ${it.desc || ''}</div>
+                <div style="flex:none;text-align:center"><div style="font-weight:900;font-size:20px">${it.qty || 0}</div><div style="font-size:12px;color:#64748b">${it.unit || 'حبة'}</div></div></div>`).join('');
+            const notes = newestFirst(d).filter(n => !n.pay && !n.stage && !/^تغيير /.test(n.text || '')).slice(0, 5);
+            let ship = `<div>${SHIP_METHODS[m]} — ${recipientOf(d).filter(Boolean).join(' ')}</div>`;
+            if (m !== 'pickup' && shipAddress(s)) ship += `<div>${shipAddress(s)}</div>`;
+            if (m === 'shipping' && s.carrier) ship += `<div>شركة الشحن: ${s.carrier}</div>`;
+            return `<div style="background:#0a364c;color:#fff;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center">
+                    <div style="font-weight:900;font-size:26px">${sheet.title}</div><div style="font-size:12px;text-align:left" dir="ltr">${d.orderId}</div></div>
+                <div style="display:flex;gap:10px;align-items:center;margin-top:10px">${img(d.image, 84)}<div style="flex:1;font-weight:900;font-size:21px;color:#0a364c">${d.customer || 'عميل غير محدد'}</div></div>
+                <div style="border:2px solid #0a364c;border-radius:12px;padding:8px 12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center">
+                    <span style="font-weight:700;color:#475569">التسليم المطلوب</span><span style="font-weight:900;font-size:22px" dir="ltr">${d.dueDate || '—'}</span></div>
+                <div style="margin-top:6px">${items || '<div style="padding:10px 0">لا توجد بنود.</div>'}</div>
+                ${notes.length ? block('التوجيهات والملاحظات', notes.map(n => `<div style="white-space:pre-wrap">• ${n.text}</div>`).join('')) : ''}
+                ${block('التسليم', ship)}
+                <div style="margin-top:10px">${workPaymentsHtml(d)}</div>
+                <div style="margin-top:10px;font-size:11px;color:#64748b;text-align:center">أُرسل ${formatTime(Date.now())} · ${safe({ by }).by || 'موظف'}</div>`;
+        }
+        async function sheetImage(o, sheet, by) {
+            const box = make('div', { dir: 'rtl' });
+            box.style.cssText = 'position:fixed;left:-10000px;top:0;width:440px;padding:14px;background:#fff;color:#0f172a;font-family:Cairo,sans-serif;font-size:14px;line-height:1.6';
+            box.innerHTML = sheetHtml(o, sheet, by);
+            // Tailwind makes pictures blocks, which pushes html2canvas's text downwards.
+            const fix = make('style', { textContent: 'img{display:inline-block!important}' });
+            document.head.append(fix); document.body.append(box);
+            try {
+                try { await Promise.race([document.fonts.load('900 20px Cairo', 'أمر'), new Promise(r => setTimeout(r, 1500))]); } catch { }
+                await Promise.all([...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+                const canvas = await html2canvas(box, { scale: 2.5, backgroundColor: '#ffffff' });
+                const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
+                return new File([blob], `${o.orderId}-${sheet.title.replace(/ /g, '-')}.jpg`, { type: 'image/jpeg' });
+            } finally { box.remove(); fix.remove(); }
+        }
         async function openShare(noteId, justAdded) {
             if (!currentOrder) return;
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
@@ -3144,7 +3199,15 @@
             // One large button for the usual choice; the other two stay smaller.
             const option = (label, onclick, main, off) => make('button', { type: 'button', textContent: label, onclick, disabled: off,
                 className: `w-full rounded-xl font-extrabold ${main ? 'text-sm py-3.5 bg-emerald-600 text-white' : 'text-xs py-2.5 bg-white border border-slate-300 text-slate-800'}${off ? ' opacity-40' : ''}` });
-            const card = await orderCard(o).catch(() => null);
+            const sheet = note?.to ? null : sheetFor(o, note);
+            const sheetFile = sheet && await sheetImage(o, sheet, getStaffProfile().name).catch(() => null);
+            const card = sheetFile || await orderCard(o).catch(() => null);
+            // Links cannot be pressed inside a picture, so the chosen files go in the words.
+            const files = sheetFile ? (o.printFiles || []).filter(f => /^https?:\/\/\S+$/.test(f.url || '')) : [];
+            const picked = files.map(f => make('input', { type: 'checkbox', checked: sheet.files.includes(fileType(f)), className: 'w-4 h-4 shrink-0' }));
+            const sheetCaption = () => [[old && `تذكير (${formatTime(note.at)})`, `${sheet.title}: ${o.customer || '—'}`, o.dueDate && `التسليم: ${o.dueDate}`, `من: ${note?.byName || getStaffProfile().name || 'موظف'}`].filter(Boolean).join('\n'),
+                files.filter((f, i) => picked[i].checked).map(f => `${FILE_TYPES[fileType(f)]}: ${f.url}`).join('\n'),
+                `فتح الطلب:\n${shortUrl}`].filter(Boolean).join('\n\n');
             const shortText = `${text}\n\nفتح الطلب:\n${shortUrl}`;
             // The customer's name is on the picture; the rest of the words go under it with the link.
             const change = note && !note.to ? noteText(note).match(/^تغيير إلى "(.*)"$/)?.[1] : '';
@@ -3153,7 +3216,8 @@
             const caption = `${changed || text}\n\nفتح الطلب:\n${shortUrl}`;
             const shareCard = async () => {
                 if (!card) return sendText(shortText);
-                if (!await send({ text: caption, files: [card] })) await sendText(shortText);
+                const words = sheetFile ? sheetCaption() : caption;
+                if (!await send({ text: words, files: [card] })) await sendText(sheetFile ? words : shortText);
             };
             const options = [
                 option('للزملاء (رابط قصير)', shareCard, synced, !synced),
@@ -3165,10 +3229,14 @@
                     make('div', { className: 'font-bold text-sm whitespace-pre-wrap', textContent: text }),
                     uiButton('📋 نسخ النص', copy)),
                 preview,
+                ...(files.length ? [make('div', { className: 'border border-slate-200 rounded-xl p-3 space-y-1.5' },
+                    make('div', { className: 'font-bold text-xs', textContent: 'روابط الملفات المرسلة' }),
+                    ...files.map((f, i) => make('label', { className: 'flex items-center gap-2 text-xs' }, picked[i],
+                        make('span', { className: 'min-w-0 truncate', textContent: `${FILE_TYPES[fileType(f)]} — ${f.name || f.url}` }))))] : []),
                 make('div', { className: 'space-y-2' }, ...options),
                 make('div', { className: 'bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-[11px] leading-5 whitespace-pre-line', textContent: [
                     'للموظفين فقط: الرابط الكامل يحمل الطلب كله، ومنه سجل التحديثات. للعميل استخدم «محادثة العميل» أو عرض السعر PDF.',
-                    '• الرابط القصير: يُرسل صورة الطلب وعليها اسم العميل، وتحتها النص والرابط، لمن فعّل المزامنة.' + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
+                    (sheetFile ? `• الرابط القصير: يُرسل صورة «${sheet.title}» وتحتها نص مختصر وروابط الملفات المختارة ورابط الطلب، لمن فعّل المزامنة.` : '• الرابط القصير: يُرسل صورة الطلب وعليها اسم العميل، وتحتها النص والرابط، لمن فعّل المزامنة.') + (synced ? '' : ' (سجّل الدخول للمزامنة لاستخدامه.)'),
                     '• الرابط الكامل: يعمل دون مزامنة، لكن الرسالة طويلة.'
                 ].join('\n') }));
         }
