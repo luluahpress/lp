@@ -108,7 +108,7 @@
                         <option value="itemsCount">عدد البنود</option>
                         <option value="createdAt">تاريخ الإنشاء</option>
                         <option value="updatedAt">تاريخ آخر تحديث</option>
-                        <option value="city">المدينة</option>
+                        <option value="address">العنوان</option>
                         <option value="carrier">شركة الشحن</option>
                     </select>
                     <select id="ord-smart-op" onchange="renderOrdersList()" class="text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white font-bold text-slate-700">
@@ -209,11 +209,7 @@
                         <label class="block text-[11px] font-bold text-slate-600 mb-1">الخصم (ر.س)</label>
                         <input id="ord-discount" type="number" step="0.01" min="0" oninput="onOrderFieldChange('discount', parseFloat(this.value)||0); updateTotalsUI()" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2">
                     </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">رسوم الشحن (ر.س)</label>
-                        <input id="ord-shipping-fee" type="number" step="0.01" min="0" oninput="onOrderFieldChange('shippingFee', parseFloat(this.value)||0); updateTotalsUI()" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2">
-                    </div>
-                    <div class="col-span-2 sm:col-span-1 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs space-y-1">
+                    <div class="col-span-2 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs space-y-1">
                         <div class="flex justify-between"><span>المجموع قبل الضريبة:</span><strong id="tot-sub">0.00 ر.س</strong></div>
                         <div class="flex justify-between"><span>ضريبة القيمة المضافة (15%):</span><strong id="tot-vat">0.00 ر.س</strong></div>
                         <div class="flex justify-between text-sm text-[#0a364c] pt-1 border-t border-slate-200"><span>الصافي النهائي:</span><strong id="tot-grand">0.00 ر.س</strong></div>
@@ -239,11 +235,19 @@
             <!-- Shipping Card -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <h3 class="text-sm font-extrabold text-[#0a364c]">🚚 بيانات الشحن والتسليم</h3>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <input id="ship-city" type="text" size="1" oninput="onShippingFieldChange('city', this.value)" placeholder="المدينة" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
-                    <input id="ship-address" type="text" size="1" oninput="onShippingFieldChange('address', this.value)" placeholder="العنوان / الحي" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
-                    <input id="ship-carrier" type="text" size="1" oninput="onShippingFieldChange('carrier', this.value)" placeholder="شركة الشحن" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
-                    <input id="ship-tracking" type="text" size="1" oninput="onShippingFieldChange('trackingNo', this.value)" placeholder="رقم التتبع / البوليصة" class="text-xs border border-slate-300 rounded-xl px-3 py-2.5">
+                <div class="grid grid-cols-3 gap-2"><button type="button" data-ship="pickup" onclick="setShipMethod('pickup')" class="text-xs font-bold py-2.5 rounded-xl border">من المحل</button><button type="button" data-ship="delivery" onclick="setShipMethod('delivery')" class="text-xs font-bold py-2.5 rounded-xl border">توصيل</button><button type="button" data-ship="shipping" onclick="setShipMethod('shipping')" class="text-xs font-bold py-2.5 rounded-xl border">شحن</button></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="block "><span class="block text-[11px] font-bold text-slate-600 mb-1">اسم المستلم</span><input id="ship-recipient" type="text" size="1" onblur="fillRecipient()" oninput="onShippingFieldChange('recipient', this.value)" placeholder="اسم المستلم" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></label>
+                    <label class="block "><span class="block text-[11px] font-bold text-slate-600 mb-1">جوال المستلم</span><input id="ship-recipient-phone" type="tel" size="1" onblur="fillRecipient()" oninput="onShippingFieldChange('recipientPhone', this.value)" placeholder="05xxxxxxxx" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></label>
+                </div>
+                <div id="ship-place" class="grid grid-cols-2 gap-2">
+                    <label class="block col-span-2"><span class="block text-[11px] font-bold text-slate-600 mb-1">العنوان</span><textarea id="ship-address" rows="2" oninput="onShippingFieldChange('address', this.value)" placeholder="المدينة، الحي، الشارع..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></textarea></label>
+                    <div class="col-span-2"><label class="block "><span class="block text-[11px] font-bold text-slate-600 mb-1">موقع Google Maps</span></label><div class="flex gap-2"><input id="ship-map" type="url" dir="ltr" size="1" oninput="onShippingFieldChange('mapUrl', this.value)" placeholder="الصق رابط الموقع" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"><button type="button" onclick="openShipLink('mapUrl')" class="shrink-0 bg-slate-100 text-slate-800 text-xs font-bold px-3 rounded-xl">فتح</button></div></div>
+                </div>
+                <div id="ship-courier" class="grid grid-cols-2 gap-2">
+                    <label class="block "><span class="block text-[11px] font-bold text-slate-600 mb-1">شركة الشحن</span><input id="ship-carrier" type="text" size="1" oninput="onShippingFieldChange('carrier', this.value)" placeholder="شركة الشحن" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></label>
+                    <label class="block "><span class="block text-[11px] font-bold text-slate-600 mb-1">أجرة الشحن (للعلم)</span><input id="ord-shipping-fee" type="number" step="0.01" min="0" size="1" oninput="onOrderFieldChange('shippingFee', parseFloat(this.value)||0)" placeholder="تُدفع عند الاستلام" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"></label>
+                    <div class="col-span-2"><label class="block "><span class="block text-[11px] font-bold text-slate-600 mb-1">رابط البوليصة (Google Drive)</span></label><div class="flex gap-2"><input id="ship-waybill" type="url" dir="ltr" size="1" oninput="onShippingFieldChange('waybillUrl', this.value)" placeholder="الصق رابط البوليصة" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5"><button type="button" onclick="openShipLink('waybillUrl')" class="shrink-0 bg-slate-100 text-slate-800 text-xs font-bold px-3 rounded-xl">فتح</button></div></div>
                 </div>
             </div>
 
@@ -702,6 +706,12 @@
         const atStage = (o, id, state) => { const [i, st] = stageOf(o); return i === id && (!state || st === state); };
         // The department follows from the stage; there is no separate field to contradict it.
         const deptOf = o => findStage(stageOf(o)[0])?.dept || DEPARTMENTS[0];
+
+        const SHIP_METHODS = { pickup: 'من المحل', delivery: 'توصيل', shipping: 'شحن' };
+        // Orders saved before the three choices existed are read from what they hold, without rewriting them.
+        const shipMethod = s => s?.method || (s?.carrier ? 'shipping' : s?.city || s?.address ? 'delivery' : 'pickup');
+        const shipAddress = s => [s?.city, s?.address].filter(Boolean).join('، ');
+        const recipientOf = o => [o.shipping?.recipient || o.customer || '', o.shipping?.recipientPhone || o.customerPhone || ''];
 
         let db = null;
         let ordersCache = [];
@@ -1225,6 +1235,7 @@
             if (tab === 'orders') renderOrdersList();
             if (tab === 'customers') renderCustomersTab();
             if (tab === 'catalog') renderCatalogTab();
+            if (tab === 'editor') syncStatusBar();
         }
 
         function renderFilterChips() {
@@ -1250,7 +1261,7 @@
         }
 
         const SMART_FIELD_TYPES = {
-            ord: { total: 'number', itemsCount: 'number', createdAt: 'date', updatedAt: 'date', city: 'text', carrier: 'text' },
+            ord: { total: 'number', itemsCount: 'number', createdAt: 'date', updatedAt: 'date', address: 'text', carrier: 'text' },
             cust: { name: 'text', phone: 'text', taxNo: 'text', updatedAt: 'date' },
             cat: { desc: 'text', unit: 'text', unitPrice: 'number', tiersCount: 'number', priceIncludesVat: 'bool', updatedAt: 'date' }
         };
@@ -1311,7 +1322,7 @@
                 if (custF && !(o.customer || '').toLowerCase().includes(custF)) return false;
                 if (itemF && !(o.items || []).some(it => !it.deleted && (it.desc || '').toLowerCase().includes(itemF))) return false;
                 if (q) {
-                    const hay = [o.orderId, o.customer, o.customerPhone, o.shipping?.city, o.shipping?.trackingNo, ...(o.items || []).filter(i => !i.deleted).map(i => i.desc)].join(' ').toLowerCase();
+                    const hay = [o.orderId, o.customer, o.customerPhone, shipAddress(o.shipping), o.shipping?.recipient, o.shipping?.recipientPhone, ...(o.items || []).filter(i => !i.deleted).map(i => i.desc)].join(' ').toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 if (sField) {
@@ -1320,7 +1331,7 @@
                     else if (sField === 'itemsCount') v = (o.items || []).filter(i => !i.deleted).length;
                     else if (sField === 'createdAt') v = o.createdAt || 0;
                     else if (sField === 'updatedAt') v = o.updatedAt || 0;
-                    else if (sField === 'city') v = o.shipping?.city || '';
+                    else if (sField === 'address') v = shipAddress(o.shipping);
                     else if (sField === 'carrier') v = o.shipping?.carrier || '';
                     if (!matchSmartFilter('ord', v)) return false;
                 }
@@ -1352,13 +1363,14 @@
         function computeOrderTotals(o) {
             const active = (o.items || []).filter(i => !i.deleted);
             let rawSum = active.reduce((acc, i) => acc + ((Number(i.qty) || 0) * (Number(i.unitPrice) || 0)), 0);
-            const disc = Number(o.discount) || 0, ship = Number(o.shippingFee) || 0;
+            // The carrier's fee is paid to the carrier on receipt, so it is no part of our total.
+            const disc = Number(o.discount) || 0;
             let sub, vat, grand;
             if (o.vatInclusive) {
-                const afterDisc = Math.max(0, rawSum - disc) + ship;
+                const afterDisc = Math.max(0, rawSum - disc);
                 sub = afterDisc / (1 + VAT_RATE); vat = afterDisc - sub; grand = afterDisc;
             } else {
-                sub = Math.max(0, rawSum - disc) + ship; vat = sub * VAT_RATE; grand = sub + vat;
+                sub = Math.max(0, rawSum - disc); vat = sub * VAT_RATE; grand = sub + vat;
             }
             return { sub, vat, grand };
         }
@@ -1410,7 +1422,7 @@
                 id: uid('OR'), orderId: `ORD-${code}`, status: 'new', dueDate: defaultDueDate(),
                 customer: '', customerPhone: '', customerTaxNo: '', vatInclusive: false,
                 discount: 0, shippingFee: 0, terms: getCompanyInfo().defaultTerms || '',
-                shipping: { city: '', address: '', carrier: '', trackingNo: '' },
+                shipping: { method: 'pickup', recipient: '', recipientPhone: '', address: '', mapUrl: '', carrier: '', waybillUrl: '' },
                 items: [], printFiles: [], notes: [], fieldUpdatedAt: {}, createdAt: now, updatedAt: now
             };
             renderOrderEditor(); switchMainTab('editor');
@@ -1429,7 +1441,7 @@
                 id: uid('OR'), orderId: `ORD-${code}`, status: 'new', state: '', dueDate: defaultDueDate(),
                 customer: repeat ? from.customer || '' : '', customerId: repeat ? from.customerId || '' : '',
                 customerPhone: repeat ? from.customerPhone || '' : '', customerTaxNo: repeat ? from.customerTaxNo || '' : '',
-                shipping: repeat ? { ...from.shipping, trackingNo: '' } : { city: '', address: '', carrier: '', trackingNo: '' },
+                shipping: repeat ? { ...from.shipping, waybillUrl: '' } : { method: 'pickup', recipient: '', recipientPhone: '', address: '', mapUrl: '', carrier: '', waybillUrl: '' },
                 image: repeat ? from.image || '' : '',
                 vatInclusive: !!from.vatInclusive, terms: from.terms || '',
                 discount: repeat ? from.discount || 0 : 0, shippingFee: repeat ? from.shippingFee || 0 : 0,
@@ -1460,6 +1472,7 @@
                 type: 'button', textContent, onclick: () => setStage(id, key),
                 className: `flex-1 text-xs font-extrabold rounded-xl border py-2.5 ${key === state ? STATE_COLORS[key] : 'bg-white text-slate-500 border-slate-300'}`
             })) : []));
+            syncStatusBar();
         }
         // Moving to another stage starts it as waiting.
         // Older status notes also named the previous status; it is not shown any more.
@@ -1472,10 +1485,7 @@
             currentOrder.status = id; currentOrder.state = state;
             currentOrder.fieldUpdatedAt = { ...currentOrder.fieldUpdatedAt, status: now, state: now };
             currentOrder.updatedAt = Date.now();
-            const label = statusLabel(currentOrder), s = getStaffProfile();
-            currentOrder.notes = currentOrder.notes || [];
-            currentOrder.notes.unshift({ id: uid('NT'), text: `تغيير إلى "${label}"`, byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
-            renderStageControls(); renderOrderNotes(); scheduleAutoSave(true); offerStatusShare(currentOrder.notes[0].id, label);
+            statusDismissed = ''; renderStageControls(); scheduleAutoSave(true);
         }
         function renderOrderEditor() {
             if (!currentOrder) return;
@@ -1495,10 +1505,7 @@
             if (el('ord-discount')) el('ord-discount').value = currentOrder.discount || 0;
             if (el('ord-shipping-fee')) el('ord-shipping-fee').value = currentOrder.shippingFee || 0;
             if (el('ord-terms')) el('ord-terms').value = currentOrder.terms || '';
-            if (el('ship-city')) el('ship-city').value = currentOrder.shipping?.city || '';
-            if (el('ship-address')) el('ship-address').value = currentOrder.shipping?.address || '';
-            if (el('ship-carrier')) el('ship-carrier').value = currentOrder.shipping?.carrier || '';
-            if (el('ship-tracking')) el('ship-tracking').value = currentOrder.shipping?.trackingNo || '';
+            renderShipping();
             if (el('btn-cancel-order')) el('btn-cancel-order').textContent = currentOrder.status === 'cancelled' ? 'استعادة الطلب' : 'إلغاء الطلب';
             renderOrderImage(); renderOrderItems(); renderPrintFiles(); renderOrderNotes(); updateTotalsUI();
         }
@@ -1826,11 +1833,50 @@
             renderOrderNotes(); clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
             if (to) await openShare(id, true);
         }
+        function renderShipping() {
+            const s = currentOrder.shipping || {};
+            el('ship-address').value = shipAddress(s);
+            el('ship-map').value = s.mapUrl || '';
+            el('ship-carrier').value = s.carrier || '';
+            el('ship-waybill').value = s.waybillUrl || '';
+            fillRecipient(); showShipMethod();
+        }
+        // Empty means the customer: shown in the box, but not stored, so it follows the customer.
+        function fillRecipient() {
+            if (!currentOrder) return;
+            const [name, phone] = recipientOf(currentOrder);
+            if (document.activeElement !== el('ship-recipient')) el('ship-recipient').value = name;
+            if (document.activeElement !== el('ship-recipient-phone')) el('ship-recipient-phone').value = phone;
+        }
+        function showShipMethod() {
+            const m = shipMethod(currentOrder.shipping);
+            document.querySelectorAll('[data-ship]').forEach(b => {
+                const on = b.dataset.ship === m;
+                b.classList.toggle('bg-[#0a364c]', on); b.classList.toggle('text-white', on); b.classList.toggle('border-[#0a364c]', on);
+                b.classList.toggle('bg-white', !on); b.classList.toggle('text-slate-700', !on); b.classList.toggle('border-slate-300', !on);
+            });
+            el('ship-place').classList.toggle('hidden', m === 'pickup');
+            el('ship-courier').classList.toggle('hidden', m !== 'shipping');
+        }
+        function setShipMethod(m) {
+            if (!currentOrder) return;
+            onShippingFieldChange('method', m); showShipMethod();
+        }
         function onShippingFieldChange(field, val) {
             if (!currentOrder) return;
-            currentOrder.shipping = currentOrder.shipping || {};
-            currentOrder.shipping[field] = val; currentOrder.updatedAt = Date.now();
+            const s = currentOrder.shipping = currentOrder.shipping || {};
+            // Before the first edit of an older order, keep the choice it was showing.
+            if (!s.method) s.method = shipMethod(s);
+            if (field === 'recipient' && val === (currentOrder.customer || '')) val = '';
+            if (field === 'recipientPhone' && val === (currentOrder.customerPhone || '')) val = '';
+            if (field === 'address' && s.city) s.city = '';
+            s[field] = val; currentOrder.updatedAt = Date.now();
             scheduleAutoSave();
+        }
+        function openShipLink(field) {
+            const url = (String(currentOrder?.shipping?.[field] || '').match(/https?:\/\/[^\s"<>]+/) || [])[0];
+            if (!url) return showToast('لا يوجد رابط.');
+            window.open(url, '_blank', 'noopener');
         }
         function openCustomerSuggest(query = '') {
             const box = el('customer-suggest');
@@ -1855,7 +1901,7 @@
             if (el('ord-customer')) el('ord-customer').value = currentOrder.customer;
             if (el('ord-customer-phone')) el('ord-customer-phone').value = currentOrder.customerPhone;
             if (el('ord-customer-tax')) el('ord-customer-tax').value = currentOrder.customerTaxNo;
-            el('customer-suggest')?.classList.add('hidden'); scheduleAutoSave(true);
+            el('customer-suggest')?.classList.add('hidden'); fillRecipient(); scheduleAutoSave(true);
         }
         document.addEventListener('click', e => {
             if (el('customer-suggest') && !el('customer-suggest').contains(e.target) && e.target !== el('ord-customer')) el('customer-suggest').classList.add('hidden');
@@ -1913,22 +1959,43 @@
             if (notify) showToast('تم الحفظ');
         }
         // A short, ignorable offer to share a status change.
-        let statusBarTimer = null;
-        const closeStatusShare = () => { clearTimeout(statusBarTimer); el('status-share-bar')?.remove(); };
-        function offerStatusShare(noteId, label) {
+        let statusDismissed = '';
+        const closeStatusShare = () => el('status-share-bar')?.remove();
+        // Is the order's present status the one the log last recorded?
+        function statusLogged(o) {
+            const [id, state] = stageOf(o), note = newestFirst(o).find(n => n.stage || /^تغيير /.test(n.text || ''));
+            if (note?.stage) return note.stage === id && (note.stageState || '') === (state || '');
+            const last = note ? (noteText(note).match(/"([^"]*)"$/) || [])[1] : statusLabel({ status: 'new' });
+            return last === statusLabel(o);
+        }
+        function statusBar(text, action, run) {
             closeStatusShare();
-            const orderId = currentOrder.id;
-            document.body.append(make('div', { id: 'status-share-bar', className: 'fixed bottom-20 left-3 right-3 z-40 flex items-center justify-between gap-3 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3' },
-                make('span', { className: 'text-xs font-bold', textContent: `صار الطلب: ${label}` }),
-                make('button', { type: 'button', textContent: 'مشاركة', className: 'bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl',
-                    onclick: () => { closeStatusShare(); if (currentOrder?.id === orderId) openShare(noteId, true); } })));
-            statusBarTimer = setTimeout(closeStatusShare, 8000);
+            document.body.append(make('div', { id: 'status-share-bar', className: 'fixed bottom-20 left-3 right-3 z-40 flex items-center justify-between gap-2 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3' },
+                make('span', { className: 'text-xs font-bold', textContent: text }),
+                make('div', { className: 'flex items-center gap-1 shrink-0' },
+                    make('button', { type: 'button', textContent: action, className: 'bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl', onclick: run }),
+                    make('button', { type: 'button', textContent: '✕', title: 'إخفاء', className: 'text-slate-300 text-sm px-2 py-2', onclick: () => { statusDismissed = statusKey(); closeStatusShare(); } }))));
+        }
+        const statusKey = () => currentOrder ? `${currentOrder.id}|${statusLabel(currentOrder)}` : '';
+        function syncStatusBar() {
+            closeStatusShare();
+            if (!currentOrder || el('editor-tab-view').classList.contains('hidden') || statusLogged(currentOrder) || statusDismissed === statusKey()) return;
+            statusBar(`صار الطلب: ${statusLabel(currentOrder)}`, 'إضافة للتحديثات', logStatus);
+        }
+        async function logStatus() {
+            if (!currentOrder || statusLogged(currentOrder)) return closeStatusShare();
+            const [stage, stageState] = stageOf(currentOrder), s = getStaffProfile(), id = uid('NT'), orderId = currentOrder.id;
+            (currentOrder.notes = currentOrder.notes || []).unshift({ id, text: `تغيير إلى "${statusLabel(currentOrder)}"`, stage, stageState: stageState || '', byName: s.name || 'موظف', byPhone: s.phone || '', dept: deptOf(currentOrder), at: Date.now() });
+            currentOrder.updatedAt = Date.now(); closeStatusShare(); renderOrderNotes();
+            clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
+            if (currentOrder?.id === orderId) statusBar('أُضيف إلى التحديثات', 'مشاركة', () => { closeStatusShare(); openShare(id, true); });
         }
         function onOrderFieldChange(field, value) {
             if (!currentOrder) return;
             if (field === 'status') return setStage(value);
             currentOrder[field] = value;
             if (field === 'customer') currentOrder.customerId = '';
+            if (field === 'customer' || field === 'customerPhone') fillRecipient();
             currentOrder.fieldUpdatedAt = currentOrder.fieldUpdatedAt || {};
             currentOrder.fieldUpdatedAt[field] = hlc();
             currentOrder.updatedAt = Date.now();
@@ -2209,7 +2276,7 @@
                     <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <div class="flex items-center gap-2">${thumb(o.image || customerImage(o))}<div class="font-extrabold text-[#0a364c]">${o.orderId} — ${o.customer || '—'}</div></div>
-                            <div class="text-slate-600">${o.shipping?.city || '—'} · ${o.shipping?.carrier || '—'} ${o.shipping?.trackingNo ? `(${o.shipping.trackingNo})` : ''}</div>
+                            <div class="text-slate-600">${[SHIP_METHODS[shipMethod(o.shipping)], recipientOf(o).filter(Boolean).join(' '), shipMethod(o.shipping) !== 'pickup' && shipAddress(o.shipping), shipMethod(o.shipping) === 'shipping' && o.shipping?.carrier].filter(Boolean).join(' · ')}</div>
                         </div>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusColor(o)}">${esc(statusLabel(o))}</span>
                     </div>`).join('');
@@ -2424,6 +2491,24 @@
             }
         }
 
+        function shippingDocHtml(o, work) {
+            const s = o.shipping || {}, m = shipMethod(s), [name, phone] = recipientOf(o);
+            const row = (label, v) => v ? `<div>${label}: ${v}</div>` : '';
+            const link = (label, u) => /^https?:\/\/[^\s"<>]+$/.test(u || '') ? `<div><a href="${u}" target="_blank" rel="noopener" style="color:#0369a1;text-decoration:underline">${label}</a></div>` : '';
+            let h = row('الطريقة', SHIP_METHODS[m]) + row('المستلم', [name, phone].filter(Boolean).join(' — '));
+            if (m !== 'pickup') h += row('العنوان', shipAddress(s)) + link('الموقع على الخريطة', s.mapUrl);
+            if (work) return h + (m === 'shipping' ? row('شركة الشحن', s.carrier) : '');
+            if (m === 'shipping') h += row('شركة الشحن', s.carrier) + link('بوليصة الشحن', s.waybillUrl)
+                + `<div>أجرة الشحن تُدفع لشركة الشحن عند الاستلام${Number(o.shippingFee) > 0 ? ` (${formatMoney(o.shippingFee)} ر.س)` : ''}.</div>`;
+            return h;
+        }
+        function workExtrasHtml(o) {
+            const files = (o.printFiles || []).filter(f => !f.deleted && f.url);
+            const notes = newestFirst(o).filter(n => !/^تغيير /.test(n.text || '')).slice(0, 5);
+            const box = (t, body) => `<div class="rounded-xl p-3 border border-slate-200 text-xs space-y-1"><div class="font-extrabold text-[#0a364c]">${t}</div>${body}</div>`;
+            return (files.length ? box('🖨️ ملفات الطباعة', files.map(f => /^https?:\/\/[^\s"<>]+$/.test(f.url) ? `<div><a href="${f.url}" target="_blank" rel="noopener" style="color:#0369a1;text-decoration:underline">${f.name || f.url}</a></div>` : `<div>${f.name || f.url}</div>`).join('')) : '')
+                + (notes.length ? box('💬 التوجيهات والملاحظات', notes.map(n => `<div>• ${n.text} <span class="text-slate-400">(${n.byName || 'موظف'})</span></div>`).join('')) : '');
+        }
         const DOC_TITLES = { quote: 'عرض أسعار', invoice: 'فاتورة ضريبية', workorder: 'أمر تشغيل', delivery: 'سند تسليم', shipping: 'سند شحن', po: 'أمر شراء مورد' };
         const DOC_TITLES_EN = { quote: 'QUOTATION', invoice: 'TAX INVOICE', workorder: 'WORK ORDER', delivery: 'DELIVERY NOTE', shipping: 'SHIPPING NOTE', po: 'PURCHASE ORDER' };
         function fitDocPaperToViewport() {
@@ -2458,7 +2543,8 @@
             const c = safe(getCompanyInfo());
             currentDocTitle = `${title}-${order.orderId}`;
             el('doc-preview-title').textContent = `${title} — ${order.orderId}`;
-            const showImages = !!el('doc-show-item-images')?.checked;
+            const work = type === 'workorder';
+            const showImages = work || !!el('doc-show-item-images')?.checked;
             docType = type;
             const hasImages = (order.items || []).some(it => !it.deleted && it.image);
             el('doc-image-zoom').classList.toggle('hidden', !hasImages);
@@ -2488,29 +2574,34 @@
                             <div class="text-[11px] text-slate-500">التاريخ: ${formatTime(order.updatedAt)}</div>
                         </div>
                     </div>
-                    <div class="grid grid-cols-2 gap-4 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs">
-                        <div><div class="text-slate-500 font-bold">بيانات العميل</div><div class="font-extrabold text-sm text-[#0a364c] mt-0.5">${order.customer || 'عميل غير محدد'}</div>${order.customerPhone ? `<div>جوال: ${order.customerPhone}</div>` : ''}${order.customerTaxNo ? `<div>الرقم الضريبي: ${order.customerTaxNo}</div>` : ''}</div>
-                        <div><div class="text-slate-500 font-bold">التسليم والشحن</div><div>القسم: ${deptOf(order)}</div>${order.shipping?.city ? `<div>المدينة: ${order.shipping.city} ${order.shipping.address ? '— ' + order.shipping.address : ''}</div>` : ''}${order.shipping?.carrier ? `<div>الشحن: ${order.shipping.carrier} ${order.shipping.trackingNo ? '(' + order.shipping.trackingNo + ')' : ''}</div>` : ''}</div>
+                    ${work ? `<div class="grid grid-cols-2 gap-3 text-xs">
+                        <div class="border-2 border-[#0a364c] rounded-xl p-3"><div class="text-slate-500 font-bold">موعد التسليم المطلوب</div><div class="font-black text-lg text-[#0a364c]" dir="ltr" style="text-align:right">${order.dueDate || '—'}</div></div>
+                        <div class="border border-slate-300 rounded-xl p-3"><div class="text-slate-500 font-bold">المرحلة الحالية</div><div class="font-extrabold text-sm text-[#0a364c]">${esc(statusLabel(currentOrder))}</div><div>القسم: ${deptOf(order)}</div></div>
                     </div>
+                    <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs"><div class="text-slate-500 font-bold">العميل</div><div class="font-extrabold text-sm text-[#0a364c]">${order.customer || 'عميل غير محدد'}${order.customerPhone ? ` — ${order.customerPhone}` : ''}</div></div>
+` : `<div class="grid grid-cols-2 gap-4 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs">
+                        <div><div class="text-slate-500 font-bold">بيانات العميل</div><div class="font-extrabold text-sm text-[#0a364c] mt-0.5">${order.customer || 'عميل غير محدد'}</div>${order.customerPhone ? `<div>جوال: ${order.customerPhone}</div>` : ''}${order.customerTaxNo ? `<div>الرقم الضريبي: ${order.customerTaxNo}</div>` : ''}</div>
+                        <div><div class="text-slate-500 font-bold">التسليم والشحن</div><div>القسم: ${deptOf(order)}</div>${shippingDocHtml(order)}</div>
+                    </div>`}
                     <table class="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
                         <thead class="bg-[#0a364c] text-white"><tr><th class="py-2 px-2 w-10">#</th><th class="py-2 px-2 text-right">وصف البند</th><th class="py-2 px-2 w-20">الكمية</th><th class="py-2 px-2 w-20">الوحدة</th>${isFinancial ? `<th class="py-2 px-2 w-24">السعر</th><th class="py-2 px-2 w-28">الإجمالي</th>` : ''}</tr></thead>
                         <tbody>${rowsHtml || `<tr><td colspan="${isFinancial ? 6 : 4}" class="py-6 text-center text-slate-400">لا توجد بنود</td></tr>`}</tbody>
                     </table>
+                    ${work ? `<div class="rounded-xl p-3 border-2 border-[#0a364c] text-xs leading-relaxed"><div class="font-extrabold text-[#0a364c] mb-1">🚚 التسليم والشحن</div>${shippingDocHtml(order, true)}</div>` + workExtrasHtml(order) : ''}
                     ${isFinancial ? `<div class="flex justify-end"><div class="w-72 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1.5">
                         <div class="flex justify-between"><span>المجموع قبل الضريبة:</span><strong>${formatMoney(tot.sub)} ر.س</strong></div>
                         ${Number(order.discount) > 0 ? `<div class="flex justify-between text-rose-700"><span>الخصم:</span><strong>- ${formatMoney(order.discount)} ر.س</strong></div>` : ''}
-                        ${Number(order.shippingFee) > 0 ? `<div class="flex justify-between"><span>رسوم الشحن:</span><strong>${formatMoney(order.shippingFee)} ر.س</strong></div>` : ''}
                         <div class="flex justify-between"><span>ضريبة القيمة المضافة (15%):</span><strong>${formatMoney(tot.vat)} ر.س</strong></div>
                         <div class="flex justify-between text-sm text-[#0a364c] pt-1.5 border-t border-slate-300"><span>الصافي النهائي:</span><strong>${formatMoney(tot.grand)} ر.س</strong></div>
                     </div></div>` : ''}
-                    ${order.terms ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line"><strong>الشروط والملاحظات:</strong>\n${order.terms}</div>` : ''}
+                    ${!work && order.terms ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line"><strong>الشروط والملاحظات:</strong>\n${order.terms}</div>` : ''}
                     <div class="grid grid-cols-2 gap-4 pt-2 text-xs">
-                        <div class="border-t border-slate-300 pt-2"><span class="text-slate-500 font-bold">مسؤول المبيعات:</span> <strong class="text-[#0a364c]">${s.name || '—'}</strong></div>
-                        <div class="border-t border-slate-300 pt-2"><span class="text-slate-500 font-bold">التوقيع / الاعتماد:</span></div>
+                        <div class="border-t border-slate-300 pt-2"><span class="text-slate-500 font-bold">${work ? 'منشئ الأمر' : 'مسؤول المبيعات'}:</span> <strong class="text-[#0a364c]">${s.name || '—'}</strong></div>
+                        <div class="border-t border-slate-300 pt-2"><span class="text-slate-500 font-bold">${work ? 'استلمه للتنفيذ' : 'التوقيع / الاعتماد'}:</span></div>
                     </div>
-                    ${c.address ? `<div class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center">${c.address}</div>` : ''}
+                    ${!work && c.address ? `<div class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center">${c.address}</div>` : ''}
                     ${(() => {
-                        if (!s.phone && !s.bankAccount && !s.locationUrl) return '';
+                        if (work || (!s.phone && !s.bankAccount && !s.locationUrl)) return '';
                         return `<div class="grid grid-cols-3 gap-3 pt-4 border-t border-slate-200 text-[11px] items-stretch">
                             ${s.phone ? `<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-col gap-2">
                                 <div class="flex items-center justify-between gap-2">
@@ -2535,7 +2626,7 @@
                             </div>` : ''}
                         </div>`;
                     })()}
-                    ${companyStampDataUrl ? `<div id="doc-stamp-draggable" title="اسحب لتحريك الختم" style="position:absolute; left:${getStampPos().x}px; top:${getStampPos().y}px; z-index:30; cursor:move; user-select:none; touch-action:none;"><img src="${companyStampDataUrl}" alt="الختم الرسمي" draggable="false" class="h-28 w-auto max-w-[180px] object-contain pointer-events-none" style="opacity:0.95;"></div>` : ''}
+                    ${!work && companyStampDataUrl ? `<div id="doc-stamp-draggable" title="اسحب لتحريك الختم" style="position:absolute; left:${getStampPos().x}px; top:${getStampPos().y}px; z-index:30; cursor:move; user-select:none; touch-action:none;"><img src="${companyStampDataUrl}" alt="الختم الرسمي" draggable="false" class="h-28 w-auto max-w-[180px] object-contain pointer-events-none" style="opacity:0.95;"></div>` : ''}
                 </div>`;
             el('doc-preview-modal').classList.remove('hidden');
             renderDocQrCodes(); initDocStampDrag();
@@ -2617,6 +2708,8 @@
             if (!area || typeof html2canvas === 'undefined' || !window.jspdf?.jsPDF) return showToast('مكتبة إنشاء PDF غير متوفرة حالياً.');
             const prevT = area.style.transform; area.style.transform = 'none';
             try {
+                const box = area.getBoundingClientRect();
+                const links = [...area.querySelectorAll('a[href]')].map(a => ({ url: a.getAttribute('href'), r: a.getBoundingClientRect() }));
                 const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
                 area.style.transform = prevT;
                 const { jsPDF } = window.jspdf;
@@ -2624,6 +2717,8 @@
                 const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
                 const k = Math.min(pageW / canvas.width, pageH / canvas.height), w = canvas.width * k;
                 pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pageW - w) / 2, 0, w, canvas.height * k);
+                const mm = w / box.width;
+                links.forEach(({ url, r }) => pdf.link((pageW - w) / 2 + (r.left - box.left) * mm, (r.top - box.top) * mm, r.width * mm, r.height * mm, { url }));
                 const blob = pdf.output('blob'), file = new File([blob], `${currentDocTitle || 'document'}.pdf`, { type: 'application/pdf' });
                 if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ title: titleText, text: caption, files: [file] }); return; }
                 const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
