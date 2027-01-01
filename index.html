@@ -289,7 +289,7 @@
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <h3 class="text-sm font-extrabold text-[#0a364c]">💬 سجل التحديثات</h3>
                 <div class="flex gap-2">
-                    <select id="new-note-to" aria-label="الجهة" class="text-xs font-bold border border-slate-300 rounded-xl px-1 bg-white"><option value="">ملاحظة</option><option value="المبيعات">إلى المبيعات</option><option value="التصميم">إلى التصميم</option><option value="الطباعة والإنتاج">إلى الإنتاج</option><option value="المشتريات">إلى المشتريات</option><option value="الشحن والتسليم">إلى الشحن</option><option value="المحاسبة">إلى المحاسبة</option></select>
+                    <select id="new-note-to" aria-label="الجهة" class="text-xs font-bold border border-slate-300 rounded-xl px-1 bg-white"><option value="">ملاحظة</option><option value="العميل">إلى العميل</option><option value="المبيعات">إلى المبيعات</option><option value="التصميم">إلى التصميم</option><option value="الطباعة والإنتاج">إلى الإنتاج</option><option value="المشتريات">إلى المشتريات</option><option value="الشحن والتسليم">إلى الشحن</option><option value="المحاسبة">إلى المحاسبة</option></select>
                     <input id="new-note-input" type="text" placeholder="التوجيه أو الملاحظة..." class="flex-1 min-w-0 text-xs border border-slate-300 rounded-xl px-3 py-2.5" onkeydown="if(event.key==='Enter'){event.preventDefault();addOrderNote();}">
                     <button type="button" onclick="addOrderNote()" class="bg-[#0a364c] hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl">إضافة</button>
                 </div>
@@ -704,7 +704,8 @@
             ['feasibility', 'دراسة التنفيذ', 0], ['pricing', 'التسعير', 0], ['price_ok', 'اعتماد السعر', 0],
             ['design', 'التصميم', 1], ['design_ok', 'اعتماد التصميم', 0], ['sample', 'العينة', 2], ['sample_ok', 'اعتماد العينة', 0],
             ['materials', 'توفير المواد', 3], ['production', 'التشغيل', 2], ['finishing', 'التشطيب', 2], ['shipping', 'الشحن', 4], ['delivery', 'التسليم', 4]
-        ].map(([id, name, dept], i) => ({ id, name, dept: DEPARTMENTS[dept], pos: (i + 1) * 10, hidden: false }));
+        ].map(([id, name, dept], i) => ({ id, name, dept: DEPARTMENTS[dept], pos: (i + 1) * 10, hidden: false }))
+            .concat({ id: 'transfer', name: 'التحويل', dept: DEPARTMENTS[5], pos: 75, hidden: false });
         const STATES = { wait: 'بانتظار', doing: 'قيد', done: 'تم' };
         const FIXED_STAGES = { new: 'جديد', cancelled: 'ملغي' };
         const STATE_COLORS = { wait: 'bg-amber-100 text-amber-800 border-amber-200', doing: 'bg-indigo-100 text-indigo-800 border-indigo-200', done: 'bg-emerald-100 text-emerald-800 border-emerald-200',
@@ -840,7 +841,7 @@
             const d = new Date(Number(ts));
             if (isNaN(d.getTime())) return '—';
             const pad = v => String(v).padStart(2, '0');
-            return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            return `${pad(d.getFullYear() % 100)}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
         };
         let toastTimer = null;
         function showToast(msg) {
@@ -2320,7 +2321,7 @@
             if (!list.length) { wrap.innerHTML = `<div class="text-xs text-slate-400">لا توجد تحديثات مسجلة بعد.</div>`; return; }
             // Nothing is said until a shared link has been opened.
             const markHtml = n => [n.opened && [n.opened.by, n.opened.at], n.custOpened && [`العميل ${currentOrder.customer || ''}`.trim(), n.custOpened.at]].filter(Boolean)
-                .map(([who, at]) => `<div class="mt-1 text-[11px] font-bold text-emerald-700">تمت المشاركة وفتح الرابط: ${safe({ who }).who}، ${formatTime(at)}</div>`).join('');
+                .map(([who, at]) => `<div class="mt-1 text-[11px] font-bold text-emerald-700">تمت المشاركة: ${safe({ who }).who}، ${formatTime(at)}</div>`).join('');
             const snapHtml = n => n.snap?.items?.length ? `<details class="mt-1 text-slate-600"><summary class="text-[10px] font-bold">البنود وقت التحديث</summary>${n.snap.items.map(([d, q]) => `<div>• ${d} — ${q}</div>`).join('')}${n.snap.due ? `<div>التسليم: ${n.snap.due}</div>` : ''}</details>` : '';
             wrap.innerHTML = list.map(n => safe({ ...n, text: noteText(n) })).map(n => `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
@@ -3094,7 +3095,7 @@
         // ---- Order update: a short message, a small page, and a screen that shows the task first ----
         const newestFirst = o => [...(o.notes || [])].sort((x, y) => (y.at || 0) - (x.at || 0));
         function taskRows(o, noteId) {
-            const notes = newestFirst(o), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to), last = notes[0];
+            const notes = newestFirst(o), task = notes.find(n => n.id === noteId && forDept(n)) || notes.find(forDept), last = notes[0];
             const rows = [['الطلب', `${o.orderId} — ${o.customer || '—'}`], ['الحالة', statusLabel(o)]];
             if (task) rows.push([`المطلوب من ${task.to}`, `${noteText(task)} (${task.byName || 'موظف'} · ${formatTime(task.at)})`]);
             if (last && last !== task) rows.push(['آخر تحديث', `${noteText(last)}${last.memo ? ` — ${last.memo}` : ''} (${last.byName || 'موظف'})`]);
@@ -3165,6 +3166,7 @@
             price_ok: { title: 'عرض سعر', files: [], to: 'العميل', prices: true, ask: 'مرفق عرض السعر لطلبكم.', reply: true },
             design_ok: { title: 'طلب اعتماد تصميم', files: ['proof'], to: 'العميل', ask: 'مرفق تصميم طلبكم للاعتماد.', need: 'proof', reply: true },
             sample_ok: { title: 'طلب اعتماد عينة', files: ['sample'], to: 'العميل', ask: 'مرفق صورة العينة لطلبكم للاعتماد.', need: 'sample', reply: true },
+            transfer: { title: 'طلب تحويل', files: [], to: 'العميل', transfer: true, ask: 'نرجو تحويل المبلغ على الحساب التالي.' },
             // The carrier is outside the shop too; our own courier opens the order.
             shipping: { title: 'سند شحن', files: [], to: 'شركة الشحن', ask: 'مرفق سند الشحن.', delivery: true, parcel: true, links: ['map', 'waybill'] },
             delivery: { title: 'سند تسليم', files: [], delivery: true, payments: true, links: ['map'] }
@@ -3202,9 +3204,10 @@
             return `${brand}<div style="background:#0a364c;color:#fff;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center">
                     <div style="font-weight:900;font-size:26px">${sheet.title}</div><div style="font-size:12px;text-align:left" dir="ltr">${d.orderId}${pages > 1 ? `<div dir="rtl">صفحة ${page + 1} من ${pages}</div>` : ''}</div></div>
                 ${sheet.parcel ? block('المستلم', `<div style="font-weight:900;font-size:22px">${recipientOf(d)[0]}</div><div style="font-weight:900;font-size:20px;direction:ltr;text-align:right">${recipientOf(d)[1]}</div><div style="font-size:17px;white-space:pre-wrap">${shipAddress(s)}</div>`) : `<div style="display:flex;gap:10px;align-items:center;margin-top:10px">${img(d.image, 84)}<div style="flex:1;font-weight:900;font-size:21px;color:#0a364c">${d.customer || 'عميل غير محدد'}</div></div>
-                <div style="border:2px solid #0a364c;border-radius:12px;padding:8px 12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center">
+                ${sheet.transfer ? '' : `<div style="border:2px solid #0a364c;border-radius:12px;padding:8px 12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center">
                     <span style="font-weight:700;color:#475569">${sheet.to ? 'موعد التسليم' : 'التسليم المطلوب'}</span><span style="font-weight:900;font-size:22px" dir="ltr">${d.dueDate || '—'}</span></div>`}
-                <div style="margin-top:6px">${items || '<div style="padding:10px 0">لا توجد بنود.</div>'}</div>
+                `}
+                ${sheet.transfer ? transferHtml(o, staff) : `<div style="margin-top:6px">${items || '<div style="padding:10px 0">لا توجد بنود.</div>'}</div>`}
                 ${page < pages - 1 ? '' : [
                     priced,
                     sheet.materials ? block('المواد المطلوبة', `<div style="white-space:pre-wrap;font-size:16px">${d.materials || 'لم تُكتب.'}</div>`) : '',
@@ -3213,7 +3216,15 @@
                     sheet.payments ? `<div style="margin-top:10px">${workPaymentsHtml(d)}</div>` : ''].join('')}
                 <div style="margin-top:10px;font-size:11px;color:#64748b;text-align:center">أُرسل ${formatTime(Date.now())} ${sheet.to ? '' : ` · ${safe({ by }).by || 'موظف'}`}</div>`;
         }
+        function transferHtml(o, staff) {
+            const total = computeOrderTotals(o).grand, paid = paidOf(o);
+            const line = (a, b, big) => `<div style="display:flex;justify-content:space-between;font-size:${big ? 22 : 16}px;font-weight:${big ? 900 : 700};color:#0a364c;padding:3px 0"><span>${a}</span><span>${formatMoney(b)} ر.س</span></div>`;
+            const amounts = total > 0 ? line('إجمالي الطلب', total) + (paid > 0 ? line('المدفوع', paid) : '') + line('المطلوب تحويله', Math.max(0, total - paid), true) : '';
+            return `${amounts ? `<div style="border:2px solid #0a364c;border-radius:12px;padding:8px 12px;margin-top:10px">${amounts}</div>` : ''}
+                <div style="border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;margin-top:10px"><div style="font-weight:900;color:#0a364c">بيانات الحساب</div><div style="white-space:pre-wrap;font-size:18px;font-weight:700">${staff.bankAccount || 'لم تُسجَّل.'}</div></div>`;
+        }
         async function sheetImages(o, sheet, by, memo) {
+            if (sheet.transfer) return [await sheetImage(o, sheet, by, memo, 0, 1)];
             const pages = Math.max(1, Math.ceil((o.items || []).filter(i => !i.deleted).length / PAGE_ITEMS)), files = [];
             for (let page = 0; page < pages; page++) files.push(await sheetImage(o, sheet, by, memo, page, pages));
             return files;
@@ -3233,15 +3244,79 @@
                 return new File([blob], `${o.orderId}-${sheet.title.replace(/ /g, '-')}${pages > 1 ? `-${page + 1}` : ''}.jpg`, { type: 'image/jpeg' });
             } finally { box.remove(); fix.remove(); }
         }
+        const forDept = n => !!n.to && n.to !== 'العميل';
+        // Only the words: the order, with its prices and notes, is not the customer's to open.
+        function shareWithCustomer(o, note) {
+            const words = `السلام عليكم، ${note.text}`;
+            openPanel(make('div', { className: 'bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm whitespace-pre-wrap', textContent: words }),
+                make('button', { type: 'button', textContent: 'إرسال إلى العميل', className: 'w-full rounded-xl font-extrabold text-sm py-3.5 bg-emerald-600 text-white', onclick: async () => {
+                    try {
+                        if (navigator.share) await navigator.share({ text: words });
+                        else window.open(`https://wa.me/?text=${encodeURIComponent(words)}`, '_blank', 'noopener');
+                    } catch (e) { if (e.name === 'AbortError') return; }
+                    el('records-panel')?.remove();
+                } }));
+        }
+        // Every list opens as a small menu in the app's own type and colours, not the phone's.
+        // The <select> stays in place and keeps the value, so its change handlers still run.
+        let picker = null;
+        function closePicker() { picker?.menu.remove(); picker = null; }
+        function openPicker(select) {
+            const again = picker?.select === select;
+            closePicker();
+            if (again || select.disabled) return;
+            const menu = make('div', { id: 'select-menu', role: 'listbox', dir: 'rtl' });
+            menu.style.cssText = 'position:fixed;z-index:10000;overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 8px 24px rgba(15,23,42,.18);padding:4px 0';
+            let group = null;
+            for (const option of select.options) {
+                if (option.hidden) continue;
+                const parent = option.parentElement;
+                if (parent.tagName === 'OPTGROUP' && parent !== group) menu.append(make('div', { textContent: (group = parent).label, className: 'px-3 pt-1.5 pb-0.5 text-[10px] font-bold text-slate-400' }));
+                const chosen = option.selected;
+                menu.append(make('button', { type: 'button', role: 'option', ariaSelected: String(chosen), textContent: option.text, disabled: option.disabled,
+                    className: `block w-full text-right text-xs font-bold px-3 py-1.5 ${chosen ? 'bg-[#0a364c] text-white' : 'text-slate-800'}`,
+                    onclick: () => {
+                        closePicker();
+                        if (select.value === option.value) return;
+                        select.value = option.value;
+                        for (const type of ['input', 'change']) select.dispatchEvent(new Event(type, { bubbles: true }));
+                    } }));
+            }
+            document.body.append(menu);
+            // Under the field, or above it when there is more room there.
+            const r = select.getBoundingClientRect(), below = window.innerHeight - r.bottom - 10, above = r.top - 10;
+            const up = menu.scrollHeight > below && above > below, height = Math.min(menu.scrollHeight + 2, up ? above : below);
+            menu.style.minWidth = `${Math.max(r.width, 130)}px`;
+            menu.style.maxHeight = `${height}px`;
+            menu.style.top = `${up ? r.top - height - 4 : r.bottom + 4}px`;
+            menu.style.left = `${Math.max(6, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 6))}px`;
+            const current = menu.querySelector('[aria-selected="true"]');
+            if (current) menu.scrollTop = current.offsetTop - menu.clientHeight / 2;
+            picker = { select, menu };
+        }
+        const selectOf = e => e.target.closest?.('select:not([multiple])');
+        document.addEventListener('mousedown', e => {
+            const select = selectOf(e);
+            if (select) { e.preventDefault(); openPicker(select); }
+            else if (picker && !picker.menu.contains(e.target)) closePicker();
+        }, true);
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') return closePicker();
+            const select = selectOf(e);
+            if (select && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); openPicker(select); picker?.menu.querySelector('[aria-selected="true"]')?.focus(); }
+        }, true);
+        window.addEventListener('scroll', e => { if (picker && !picker.menu.contains(e.target)) closePicker(); }, true);
+        window.addEventListener('resize', closePicker);
         async function openShare(noteId, justAdded) {
             if (!currentOrder) return;
             clearTimeout(autoSaveTimer); await saveCurrentOrder(false);
             const o = currentOrder, notes = newestFirst(o), note = notes.find(n => n.id === noteId);
+            if (note?.to === 'العميل') return shareWithCustomer(o, note);
             const head = `الطلب ${o.orderId} — ${o.customer || '—'}\nالحالة: ${statusLabel(o)}`;
             let text, old = false;
             if (!note) text = taskRows(o).map(([k, v]) => `${k}: ${v}`).join('\n');
             else {
-                old = !justAdded && (sharedIds().includes(note.id) || (note.to ? notes.find(n => n.to) : notes[0]) !== note);
+                old = !justAdded && (sharedIds().includes(note.id) || (forDept(note) ? notes.find(forDept) : notes[0]) !== note);
                 const title = old ? `تذكير ${note.to ? 'بتوجيه' : 'بتحديث'} سابق (${formatTime(note.at)})` : note.to ? 'توجيه' : 'تحديث';
                 text = `${title}${note.to ? ` إلى ${note.to}` : ''}: ${noteText(note)}${note.memo ? `\nملاحظة: ${note.memo}` : ''}\n${head}\nمن: ${note.byName || 'موظف'}`;
             }
@@ -3311,7 +3386,7 @@
                 const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ ...reply.data, k: reply.key })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
                 return `${page}#r=${b64}`;
             };
-            const sheetCaption = () => sheet.to ? [[old && `تذكير (${formatTime(note.at)})`, `السلام عليكم، ${sheet.ask}`, sheet.parcel && `المستلم: ${recipientOf(o).filter(Boolean).join(' — ')}`].filter(Boolean).join('\n'),
+            const sheetCaption = () => sheet.to ? [[old && `تذكير (${formatTime(note.at)})`, `السلام عليكم، ${sheet.ask}`, sheet.transfer && getStaffProfile().bankAccount, sheet.parcel && `المستلم: ${recipientOf(o).filter(Boolean).join(' — ')}`].filter(Boolean).join('\n'),
                 files.filter((f, i) => picked[i].checked).map(f => `${labelOf(f)}: ${f.url}`).join('\n'),
                 sheet.reply && `للرد بالموافقة أو التعديل:\n${replyUrl()}`].filter(Boolean).join('\n\n') : [[old && `تذكير (${formatTime(note.at)})`, `${sheet.title}: ${o.customer || '—'}`, o.dueDate && `التسليم: ${o.dueDate}`, `من: ${note?.byName || getStaffProfile().name || 'موظف'}`].filter(Boolean).join('\n'),
                 files.filter((f, i) => picked[i].checked).map(f => `${labelOf(f)}: ${f.url}`).join('\n'),
@@ -3338,6 +3413,7 @@
             if (!synced) options.unshift(options.splice(1, 1)[0]);
             if (external) options.unshift(option(`إرسال إلى ${sheet.to}`, shareCard, true));
             const warning = !sheetFile ? '' : sheet.prices && !(computeOrderTotals(o).grand > 0) ? 'لا توجد أسعار في الطلب.'
+                : sheet.transfer && !getStaffProfile().bankAccount ? 'لم تُسجَّل بيانات الحساب في الإعدادات.'
                 : sheet.need && !files.some(f => fileType(f) === sheet.need) ? `لا يوجد ملف من نوع «${FILE_TYPES[sheet.need]}».`
                 : sheet.delivery && !sheet.payments && shipMethod(o.shipping || {}) !== 'shipping' ? `طريقة التسليم في الطلب: «${SHIP_METHODS[shipMethod(o.shipping || {})]}».`
                 : sheet.parcel && !shipAddress(o.shipping || {}) ? 'لا يوجد عنوان للشحن.' : '';
@@ -3367,7 +3443,7 @@
                 setTimeout(() => showTask(id, true, noteId), 2000);
                 return;
             }
-            const notes = newestFirst(order), task = notes.find(n => n.id === noteId && n.to) || notes.find(n => n.to);
+            const notes = newestFirst(order), task = notes.find(n => n.id === noteId && forDept(n)) || notes.find(forDept);
             const linked = notes.find(n => n.id === noteId);
             if (linked && linked.shared?.device !== deviceId()) markNote(order.id, linked.id, 'opened', { by: getStaffProfile().name || 'موظف', at: Date.now() });
             const add = async text => {
